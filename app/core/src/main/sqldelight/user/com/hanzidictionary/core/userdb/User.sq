@@ -344,13 +344,18 @@ UNION SELECT item_id FROM lookup_event WHERE item_id GLOB 'w[0-9][0-9][0-9][0-9]
 UNION SELECT substr(key, 13) FROM app_pref WHERE key GLOB 'triage_skip:w[0-9][0-9][0-9][0-9][0-9][0-9]';
 
 renameKnownItem:
-UPDATE known_item SET item_id = :newId WHERE item_id = :oldId;
+UPDATE OR IGNORE known_item SET item_id = :newId WHERE item_id = :oldId;
 
 renameListItem:
-UPDATE list_item SET item_id = :newId WHERE item_id = :oldId;
+UPDATE OR IGNORE list_item SET item_id = :newId WHERE item_id = :oldId;
 
+-- OR IGNORE: a grade that landed under the old id after the rename leaves both rows, and the
+-- stable id's schedule is the real one. deleteCardState then drops the stray.
 renameCardState:
-UPDATE card_state SET item_id = :newId WHERE item_id = :oldId;
+UPDATE OR IGNORE card_state SET item_id = :newId WHERE item_id = :oldId;
+
+deleteItemFromLists:
+DELETE FROM list_item WHERE item_id = :itemId;
 
 renameReviewLog:
 UPDATE review_log SET item_id = :newId WHERE item_id = :oldId;
@@ -359,4 +364,4 @@ renameLookupEvent:
 UPDATE lookup_event SET item_id = :newId WHERE item_id = :oldId;
 
 renamePref:
-UPDATE app_pref SET key = :newKey WHERE key = :oldKey;
+UPDATE OR REPLACE app_pref SET key = :newKey WHERE key = :oldKey;

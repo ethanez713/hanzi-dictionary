@@ -157,8 +157,11 @@ class StudyRepository(
         q.transaction {
             for ((old, new) in renames) {
                 q.renameKnownItem(new, old)
+                q.deleteKnown(old)
                 q.renameListItem(new, old)
+                q.deleteItemFromLists(old)
                 q.renameCardState(new, old)
+                q.deleteCardState(old)
                 q.renameReviewLog(new, old)
                 q.renameLookupEvent(new, old)
                 q.renamePref("$PREF_TRIAGE_SKIP$new", "$PREF_TRIAGE_SKIP$old")
