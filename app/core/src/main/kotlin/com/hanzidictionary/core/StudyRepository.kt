@@ -30,19 +30,6 @@ data class ListStats(
     val learning: Int get() = total - archived
 }
 
-/**
- * Answers split the way the two swipes are: right (knew) against left (missed). Counts
- * *answers*, not items — a card you miss three times is three missed answers, which is the
- * honest shape of that card's history. Built straight from a [CardState]'s `recalled`/`lapses`
- * (see the list detail screen's per-word tally), not queried independently.
- */
-data class ReviewStats(val knew: Int, val missed: Int) {
-    val total: Int get() = knew + missed
-
-    /** Null when nothing was answered in the window — "0%" would be a claim, not a gap. */
-    val accuracy: Double? get() = if (total == 0) null else knew.toDouble() / total
-}
-
 /** What a new-word triage swipe means (see [StudyRepository.triage]). */
 enum class TriageVerdict {
     /** "I know this, don't add it": archived, never filed. */
@@ -105,7 +92,6 @@ class StudyRepository(
             q.deleteAllItemsInList(listId)
             q.deleteList(listId)
         }
-        if (activeListId() == listId) setActiveListId(null)
     }
 
     fun addToList(listId: Long, item: StudyItem, now: Long = System.currentTimeMillis()) =
@@ -345,15 +331,6 @@ class StudyRepository(
 
     /** When the newest grading happened, whatever surface it came from; null if never. */
     fun lastReviewAt(): Long? = q.lastReviewTs().executeAsOne().MAX
-
-    /** Distinct list items whose card is due now and not archived — the "M due" pulse on
-     * the Study screen. Counts each item once even if it's filed in several lists. */
-    fun dueNow(now: Long = System.currentTimeMillis()): Int {
-        val known = q.allKnownIds().executeAsList().toSet()
-        val itemIds = allListItems().map { it.itemId }.toSet()
-        val cards = cardStates(itemIds)
-        return itemIds.count { it !in known && (cards[it]?.due ?: Long.MAX_VALUE) <= now }
-    }
 
     // ---- new-word triage ----
 

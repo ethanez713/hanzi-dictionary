@@ -491,25 +491,6 @@ class HanziRepository(
         const val LOOKALIKE_POOL_FACTOR = 4
     }
 
-    private fun rawStringList(target: SqlDriver, sql: String, arg: String, limit: Long): List<String> {
-        val out = mutableListOf<String>()
-        target.executeQuery(
-            identifier = null,
-            sql = sql,
-            mapper = { cursor: SqlCursor ->
-                while (cursor.next().value) {
-                    cursor.getString(0)?.let { out.add(it) }
-                }
-                QueryResult.Value(Unit)
-            },
-            parameters = 2,
-        ) {
-            bindString(0, arg)
-            bindLong(1, limit)
-        }.value
-        return out
-    }
-
     private fun buildConfusables(glyphId: String): List<ConfusableView> =
         db.hanziQueries.confusablesFor(glyphId).executeAsList().map { row ->
             val otherId = if (row.glyph_a == glyphId) row.glyph_b else row.glyph_a
@@ -788,9 +769,6 @@ private fun isCjkChar(c: Char): Boolean {
         block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A ||
         block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS
 }
-
-private fun isSingleCjk(s: String): Boolean =
-    s.codePointCount(0, s.length) == 1 && s.codePointAt(0) >= 0x3400
 
 /** FTS5 is fed a bareword; strip anything that could be read as query syntax. */
 private fun sanitizeFts(q: String): String = q.filter { it.isLetterOrDigit() || isCjkChar(it) }

@@ -29,7 +29,7 @@ class AppSettings(private val prefs: SharedPreferences) {
     var showTraditionalFinds by mutableStateOf(prefs.getBoolean(KEY_PHOTO_TRADITIONAL, true))
         private set
 
-    /** Reviews that fill the Study ring. Display only — the streak counts days. */
+    /** Reviews per day the user is aiming for. Display only: the streak counts days. */
     var dailyGoal by mutableStateOf(readDailyGoal())
         private set
 
@@ -137,26 +137,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         runCatching { NudgeMode.valueOf(prefs.getString(KEY_NUDGE_MODE, null) ?: NudgeMode.ADAPTIVE.name) }
             .getOrDefault(NudgeMode.ADAPTIVE)
 
-    /** A missing or unreadable value falls back to the default; a number that isn't one
-     * of the choices snaps to the nearest one so a hand-edited pref can't strand the ring. */
-    private fun readDailyGoal(): Int {
-        if (!prefs.contains(KEY_DAILY_GOAL)) return DEFAULT_DAILY_GOAL
-        val raw = runCatching { prefs.getInt(KEY_DAILY_GOAL, DEFAULT_DAILY_GOAL) }.getOrElse {
-            runCatching { prefs.getString(KEY_DAILY_GOAL, null)?.trim()?.toIntOrNull() }.getOrNull()
-                ?: return DEFAULT_DAILY_GOAL
-        }
-        return coerceDailyGoal(raw)
-    }
+    private fun readDailyGoal(): Int = coerceDailyGoal(prefs.getInt(KEY_DAILY_GOAL, DEFAULT_DAILY_GOAL))
 
-    /** Same fallback as [readDailyGoal]: a hand-edited pref must still light one segment. */
-    private fun readNewWordsPerBatch(): Int {
-        if (!prefs.contains(KEY_NEW_WORDS_BATCH)) return DEFAULT_NEW_WORDS_BATCH
-        val raw = runCatching { prefs.getInt(KEY_NEW_WORDS_BATCH, DEFAULT_NEW_WORDS_BATCH) }.getOrElse {
-            runCatching { prefs.getString(KEY_NEW_WORDS_BATCH, null)?.trim()?.toIntOrNull() }.getOrNull()
-                ?: return DEFAULT_NEW_WORDS_BATCH
-        }
-        return coerceNewWordsPerBatch(raw)
-    }
+    private fun readNewWordsPerBatch(): Int =
+        coerceNewWordsPerBatch(prefs.getInt(KEY_NEW_WORDS_BATCH, DEFAULT_NEW_WORDS_BATCH))
 
     companion object {
         const val PREFS = "app_settings"

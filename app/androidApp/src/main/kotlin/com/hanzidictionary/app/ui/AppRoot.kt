@@ -1,6 +1,5 @@
 package com.hanzidictionary.app.ui
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -21,14 +20,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hanzidictionary.app.HanziApp
-import com.hanzidictionary.app.R
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.CardPin
 import com.hanzidictionary.core.DeckSource
@@ -45,33 +39,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.ui.platform.LocalContext
-
-/** Route arguments: CJK chars need percent-encoding (not URLEncoder — it corrupts '+' in
- * glyph ids like "U+597D"). Uri.decode is idempotent on already-decoded strings. */
-private fun enc(s: String): String = Uri.encode(s)
-private fun dec(s: String): String = Uri.decode(s)
-
-private fun encodeSource(source: DeckSource): String = when (source) {
-    is DeckSource.Everything -> "everything"
-    is DeckSource.UserList -> "list:${source.listId}:${enc(source.name)}"
-    is DeckSource.Encountered -> "encountered"
-    is DeckSource.Hsk -> "hsk:${source.level}"
-    is DeckSource.Series -> "series:${enc(source.componentId)}"
-}
-
-private fun decodeSource(raw: String?): DeckSource {
-    val value = raw?.let { dec(it) } ?: return DeckSource.Everything
-    val parts = value.split(":")
-    return when (parts[0]) {
-        "list" -> parts.getOrNull(1)?.toLongOrNull()
-            ?.let { DeckSource.UserList(it, parts.drop(2).joinToString(":").let(::dec)) }
-            ?: DeckSource.Everything
-        "encountered" -> DeckSource.Encountered
-        "hsk" -> parts.getOrNull(1)?.toIntOrNull()?.let { DeckSource.Hsk(it) } ?: DeckSource.Everything
-        "series" -> parts.drop(1).joinToString(":").let { DeckSource.Series(dec(it)) }
-        else -> DeckSource.Everything
-    }
-}
 
 private suspend fun activeDeckSource(app: HanziApp): DeckSource = withContext(Dispatchers.IO) {
     val activeId = app.studyRepository.activeListId() ?: return@withContext DeckSource.Everything

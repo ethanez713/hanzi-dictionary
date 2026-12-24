@@ -86,12 +86,6 @@ suspend fun SnackbarHostState.snack(message: String, action: String? = null): Bo
     showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short) ==
         SnackbarResult.ActionPerformed
 
-/** Corpus-frequency rank at/under which an item earns a "Common" badge on its page (rank
- * 1 = most frequent). Roughly the everyday-vocabulary band a beginner should prioritize. */
-const val COMMON_FREQ_RANK = 1000L
-
-fun isCommon(freqRank: Long?): Boolean = freqRank != null && freqRank <= COMMON_FREQ_RANK
-
 /**
  * The dense "what is this character/word" row used by search results, the photo list and
  * list screens: the glyph, then its sound and meaning. One definition of the row keeps
@@ -212,28 +206,6 @@ fun functionLabel(function: String): String = when (function) {
     "phonetic" -> "sound"
     "both" -> "sound + meaning"
     else -> ""
-}
-
-/** A pinyin syllable carrying no tone diacritic is the neutral tone — real Unihan data
- * (kHanyuPinlu lists 情 as "qíng(1700) qing(491)": neutral in 事情), not a parse failure.
- * Shown bare next to a toned reading it just looks broken, so callers label it. */
-fun isNeutralTone(pinyin: String): Boolean =
-    pinyin.isNotEmpty() && pinyin.none { it in "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜêềếể" }
-
-/** Human-readable drift sentence from a match_class (spec §9 "sound line"). The
- * match_class already encodes the stratum it held at — "oc_only" means the link
- * survives only in Old Chinese — so the stratum isn't needed separately here. */
-fun driftSentence(matchClass: String?): String? {
-    if (matchClass == null) return null
-    return when (matchClass) {
-        "exact" -> "Sound component: still an exact match in modern Mandarin."
-        "tone" -> "Sound component: matches in modern Mandarin except for tone."
-        "initial" -> "Sound component: shares the modern initial; the rest has drifted."
-        "rime" -> "Sound component: shares the modern rime; the initial has drifted."
-        "oc_only" -> "Sound component: the link survives only in Old Chinese — it has drifted apart since."
-        "opaque" -> "Sound component by origin, but the pronunciations have drifted apart beyond recognition."
-        else -> null
-    }
 }
 
 /**

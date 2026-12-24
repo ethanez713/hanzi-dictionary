@@ -119,8 +119,6 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   reached from the plain footer links at the foot of an entry in the lookup sheet. Only a
   combining form with no character of its own (氵) opens the component page directly.
   `ComponentBreakdown.glyphId` is what makes the distinction.
-- **A `DeckSource` is serialised with `android.net.Uri.encode`, not `URLEncoder`**
-  (URLEncoder corrupts `+` in glyph ids like `U+597D`). See `enc`/`dec` in `AppRoot.kt`.
 - **The Dictionary tab's inbox feed keeps its scroll position in its own anchor**, not in `LazyListState`'s
   saved state: returning re-runs the photo scan, so the list is empty when the state restores
   and the index clamps to 0. `SearchScreen` re-applies a saved index/offset once `photoFinds`

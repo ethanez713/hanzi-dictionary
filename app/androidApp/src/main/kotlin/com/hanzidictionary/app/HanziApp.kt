@@ -26,22 +26,18 @@ class HanziApp : Application() {
     val repository: HanziRepository by lazy { PackManager.openRepository(this) }
 
     /**
-     * The flashcard each surface is currently showing, held for the life of the *process*.
-     *
-     * Both decks are rebuilt whenever their screen is recomposed — and opening a card's own
-     * character page disposes that screen — so without this, looking a card up was enough to
-     * lose it. These live on the Application rather than in the composables precisely because
-     * navigation must not clear them; see [com.hanzidictionary.core.deckOpenedAt].
+     * The flashcard the Study tab is showing, held for the life of the *process*: the deck is
+     * rebuilt often, and re-dealing its top card each time would lose the one being looked at.
+     * See [com.hanzidictionary.core.deckOpenedAt].
      *
      * Deliberately *not* persisted: a full app restart deals a fresh card, which is the one
      * moment where starting over is what you want.
      */
-    var homeCardPin: CardPin? = null
     var practiceCardPin: CardPin? = null
 
     /** When the app last went to the background, so a return can tell "I'm still doing this"
      * from "I'm doing something else now" (see `isStaleSession`). Process-scoped like the
-     * pins, and for the same reason: a cold start already has nothing to restore. */
+     * pin, and for the same reason: a cold start already has nothing to restore. */
     var lastActiveAt: Long? = null
 
     /** True while an activity of the app is started; the reminder hides itself while it is. */

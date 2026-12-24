@@ -98,7 +98,6 @@ import com.hanzidictionary.core.sortFinds
 import com.hanzidictionary.core.SourceInfo
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.WordHit
-import com.hanzidictionary.core.charOfGlyphId
 import com.hanzidictionary.core.displayGloss
 import com.hanzidictionary.core.extractComposeParts
 import com.hanzidictionary.core.extractHanzi

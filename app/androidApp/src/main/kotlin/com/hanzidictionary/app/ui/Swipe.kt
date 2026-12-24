@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -532,22 +531,5 @@ fun SwipeTile(
                 }
             }
         }
-    }
-}
-
-/** Full-bleed swipe hint under the practice card, so the gesture is discoverable. An
- * optional [up] action (skip) rides the middle. */
-@Composable
-fun SwipeLegend(left: SwipeAction, right: SwipeAction, up: SwipeAction? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("←  ${left.label}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (up != null) {
-            Text("↑ ${up.label}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text("${right.label}  →", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

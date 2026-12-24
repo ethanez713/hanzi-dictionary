@@ -215,14 +215,6 @@ GROUP BY item_id ORDER BY added_at;
 allListItems:
 SELECT list_id, item_id, kind, added_at FROM list_item;
 
-countInList:
-SELECT COUNT(*) FROM list_item WHERE list_id = :listId;
-
-countArchivedInList:
-SELECT COUNT(*) FROM list_item
-WHERE list_id = :listId
-  AND item_id IN (SELECT item_id FROM known_item WHERE status = 'known');
-
 -- ---- FSRS card state ----
 
 cardState:

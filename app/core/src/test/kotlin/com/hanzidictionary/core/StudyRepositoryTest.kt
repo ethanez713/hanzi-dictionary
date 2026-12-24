@@ -406,26 +406,6 @@ class StudyRepositoryTest {
     }
 
     @Test
-    fun reviewStatsWrapsRecalledAndLapsesFromCardState() {
-        study.grade(hao, Rating.GOOD, now = now)
-        study.grade(hao, Rating.AGAIN, now = now + 60_000)
-        study.grade(hao, Rating.GOOD, now = now + 120_000)
-
-        val card = study.cardState(hao.itemId)!!
-        val stats = ReviewStats(knew = card.recalled, missed = card.lapses)
-
-        assertEquals(ReviewStats(knew = 2, missed = 1), stats)
-        assertEquals(2.0 / 3.0, stats.accuracy)
-    }
-
-    @Test
-    fun reviewStatsAreEmptyRatherThanZeroPercentWhenNothingWasAnswered() {
-        val stats = ReviewStats(knew = 0, missed = 0)
-        assertEquals(0, stats.total)
-        assertNull(stats.accuracy, "no answers is a gap, not a 0% score")
-    }
-
-    @Test
     fun activeListSurvivesAndFallsBackWhenItsListDisappears() {
         // First swipe with no lists at all creates the default one.
         val created = study.ensureActiveList(now)
