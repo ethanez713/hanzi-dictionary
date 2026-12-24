@@ -154,11 +154,13 @@ fun AppRoot(
             val src = studySource
             if (src is DeckSource.UserList) {
                 val now = withContext(Dispatchers.IO) { app.studyRepository.lists().firstOrNull { it.id == src.listId } }
-                studySource = when {
+                val resolved = when {
                     now == null -> withContext(Dispatchers.IO) { activeDeckSource(app) }
                     now.name != src.name -> DeckSource.UserList(now.id, now.name)
                     else -> src
                 }
+                // A deck chosen while the lists were being read wins.
+                if (studySource == src) studySource = resolved
             }
             studyResumeToken++
         }
