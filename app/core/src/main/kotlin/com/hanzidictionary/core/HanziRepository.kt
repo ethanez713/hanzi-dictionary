@@ -264,7 +264,8 @@ class HanziRepository(
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val hasCjk = q.any { isCjkChar(it) }
-        val latinTokens = q.lowercase().split(" ")
+        // An apostrophe separates syllables just as a space does: xi'an is xī ān, not xiān.
+        val latinTokens = q.lowercase().split(' ', '\'', '’')
             .map { sanitizeFts(it) }
             .filter { t -> t.isNotEmpty() && t.any { it in 'a'..'z' } }
 

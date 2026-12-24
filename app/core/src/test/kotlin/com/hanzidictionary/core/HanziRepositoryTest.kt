@@ -411,6 +411,8 @@ class HanziRepositoryTest {
         assertTrue(hits.any { it.simp == "清楚" }, "qingchu should find 清楚, got ${hits.map { it.simp }}")
         val nihao = repo.searchWords("nihao")
         assertTrue(nihao.any { it.simp == "你好" }, "nihao should find 你好, got ${nihao.map { it.simp }}")
+        val xian = repo.searchWords("xi'an")
+        assertTrue(xian.any { it.simp == "西安" }, "xi'an should find 西安, got ${xian.map { it.simp }}")
     }
 
     @Test
