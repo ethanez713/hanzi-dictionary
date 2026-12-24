@@ -621,9 +621,8 @@ def build() -> Path:
             "makemeahanzi", None, 0.6, manifests["makemeahanzi"]["retrieved_at"],
         ))
     print(f"  role_hint: {len(role_hints)} characters carry a per-character meaning hint "
-          f"(placed: {hint_stats.get('named', 0)} on the named part, {hint_stats.get('family', 0)} via its "
-          f"radical family, {hint_stats.get('fallback', 0)} on the only meaning part — audit these; "
-          f"{hint_stats.get('dropped', 0)} dropped)")
+          f"({hint_stats.get('named', 0)} on the named part, {hint_stats.get('respelled', 0)} on another "
+          f"spelling of it; {hint_stats.get('dropped', 0)} dropped)")
     semantic_uses = collections.Counter(
         r[1] for r in component_use_rows if r[3] in ("semantic", "both")
     )

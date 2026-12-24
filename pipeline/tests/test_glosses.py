@@ -219,9 +219,21 @@ class RoleHintRows(unittest.TestCase):
         rows = self.rows([("脑", "⺼", "flesh")], [use("脑", "月", "semantic"), use("脑", "𡿺", "phonetic")])
         self.assertEqual(rows, [("U+8111", "月", "flesh")])
 
-    def test_radical_family_matches_before_the_fallback(self):
+    def test_a_radical_form_matches_its_full_character(self):
         rows = self.rows([("泉", "氵", "water")], [use("泉", "白", "semantic"), use("泉", "水", "semantic")])
         self.assertEqual(rows, [("U+6CC9", "水", "water")])
+
+    def test_print_variants_of_one_part_match(self):
+        rows = self.rows([("房", "户", "door"), ("都", "阝", "city"), ("覆", "覀", "cover")],
+                         [use("房", "戶", "semantic"), use("都", "⻏", "semantic"), use("覆", "襾", "semantic")])
+        self.assertEqual(rows, [("U+623F", "戶", "door"), ("U+90FD", "⻏", "city"), ("U+8986", "襾", "cover")])
+
+    def test_a_hint_for_a_part_the_pack_does_not_have_is_dropped(self):
+        """Even onto the only meaning part: it put "vigorous" (丁) on the 口 of 可."""
+        stats: dict[str, int] = {}
+        rows = radicals.role_hint_rows({ord("可"): mmh("丁", "vigorous")}, [use("可", "口", "semantic")], stats)
+        self.assertEqual(rows, [])
+        self.assertEqual(stats, {"dropped": 1})
 
     def test_sources_disagreeing_about_the_meaning_part_yield_nothing(self):
         """makemeahanzi names the part the pack calls the sound: its hint describes a role

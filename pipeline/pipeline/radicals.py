@@ -164,6 +164,22 @@ def vote_role_glosses(makemeahanzi_by_cp: dict[int, dict]) -> dict[str, tuple[st
     return out
 
 
+# Spellings of one part that RADICAL_PARENT doesn't relate, for matching across sources only.
+# 王 for 𤣩 is left out on purpose: makemeahanzi's hint for 理 under 王 is "king", not "jade".
+PRINT_VARIANT: dict[str, str] = {
+    "月": "肉",
+    "户": "戶",
+    "⺳": "网",
+    "覀": "襾",
+    "⻏": "阝",
+}
+
+
+def _same_part(component: str) -> str:
+    """One representative for every spelling of [component]."""
+    return PRINT_VARIANT.get(component) or RADICAL_PARENT.get(component, component)
+
+
 def role_hint_rows(
     makemeahanzi_by_cp: dict[int, dict],
     component_use_rows: list[tuple],
@@ -179,11 +195,10 @@ def role_hint_rows(
     final component_use rows actually carry.
 
     makemeahanzi and the pack don't always spell the part the same way (⺼ vs 月, 氵 vs 水),
-    so a hint lands on: the meaning-bearing component it names; else one in the same
-    radical family; else the character's only meaning-bearing component, provided the part
-    makemeahanzi names isn't some *other* component of the character (which would mean the
-    two sources disagree about which part carries the meaning). [stats] counts how each hint
-    was placed, so the build can print how much rests on that last, weakest rule."""
+    so a hint lands on the meaning-bearing component it names, else on another spelling of
+    that same part (_same_part). Otherwise the two sources disagree about which part carries
+    the meaning, and the hint describes a part the pack doesn't show: it is dropped, never
+    guessed onto a different one. [stats] counts how each hint was placed."""
     parts_of: dict[str, list[tuple[str, str]]] = {}
     for row in component_use_rows:
         parts_of.setdefault(row[0], []).append((row[1], row[3]))
@@ -196,17 +211,12 @@ def role_hint_rows(
         if not named or not hint:
             continue
         gid = f"U+{cp:04X}"
-        parts = parts_of.get(gid, [])
-        meaning = [c for c, fn in parts if fn in ("semantic", "both")]
-        family = RADICAL_PARENT.get(named, named)
+        meaning = [c for c, fn in parts_of.get(gid, []) if fn in ("semantic", "both")]
         how = "named"
         target = next((c for c in meaning if c == named), None)
         if target is None:
-            how = "family"
-            target = next((c for c in meaning if RADICAL_PARENT.get(c, c) == family), None)
-        if target is None and len(meaning) == 1 and all(c != named for c, _ in parts):
-            how = "fallback"
-            target = meaning[0]
+            how = "respelled"
+            target = next((c for c in meaning if _same_part(c) == _same_part(named)), None)
         if target is None:
             how = "dropped"
         else:
