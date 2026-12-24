@@ -52,11 +52,12 @@ fully replaces the old one.
   so installed apps re-copy it.
 - **Word ids are content hashes** (`stable_word_id` in `build.py`: "w" + 12 hex of
   simp|trad|pinyin), because user.db stores them and positional ids re-pointed every list and
-  schedule whenever a rebuild's input changed. The pack's `word_id_alias` maps the old positional
-  ids (as *this* build would have numbered them) to the new ones, and `migrateWordIds` rewrites
-  user.db once on pack open. That map is only right for a user.db written against a pack from the
-  same snapshots — so the first build with stable ids must use the snapshots the installed pack
-  came from (`POSITIONAL_ID_CEDICT`); refresh CC-CEDICT only after that. Never hard-code a word id in a test.
+  schedule whenever a rebuild's input changed. The pack's `word_id_alias` maps replaced ids
+  to current ones, and `migrateWordIds` rewrites user.db on pack open. It holds the positional ids
+  (right only for `POSITIONAL_ID_CEDICT`) and, because a corrected pinyin changes the hash, whatever
+  `word_ids.py` carries over from the previous `data/build/core.db`. **Keep that file between
+  builds**: without it a CC-CEDICT refresh orphans saved words, and heed the build's `word ids:`
+  warnings. Never hard-code a word id in a test.
 - The FTS tables use `tokenize="unicode61 remove_diacritics 2"`: the default folding leaves the
   toned ü (ǖǘǚǜ) alone, and "nv"/"lv" then find nothing. `SearchTest` mirrors the definition.
 - Adding a **table/column to the pack** means editing **both** `pipeline/schema.sql` **and**

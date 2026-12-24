@@ -155,7 +155,7 @@ class StudyFixesTest {
         assertNull(study.cardState(old.itemId))
         assertEquals(listOf("wabc123def456"), user.recentLookups())
         assertEquals(1, study.reviewHistory(listOf("wabc123def456")).getValue("wabc123def456").size)
-        assertEquals(setOf("w000999"), study.legacyWordIds(), "an id the pack can't map is left alone")
+        assertEquals(setOf("wabc123def456", "w000999"), study.storedWordIds(), "an id the pack can't map is left alone")
         assertEquals(0, migrateWordIds(hanzi, study), "and a second run has nothing to do")
     }
 

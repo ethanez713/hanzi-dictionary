@@ -130,8 +130,8 @@ class StudyRepository(
             undo
         }
 
-    /** Word ids still in the old positional form ("w000123") anywhere in user.db. */
-    fun legacyWordIds(): Set<String> = q.legacyWordIds().executeAsList().toSet()
+    /** Every word id user.db holds, in any table. */
+    fun storedWordIds(): Set<String> = q.storedWordIds().executeAsList().toSet()
 
     /**
      * Rewrites stored word ids old → new everywhere user.db keeps one: archive, lists,
@@ -875,16 +875,13 @@ private data class NewestReview(
 )
 
 /**
- * Carries user.db across the switch from positional to stable word ids: every positional id
- * it still holds that the installed pack can map is rewritten to that pack's stable id.
- * Run once the pack is installed and before anything reads list items. Costs one small query
- * when there is nothing left to do. Returns how many ids it rewrote.
+ * Moves user.db onto the installed pack's word ids: every stored id the pack lists as replaced
+ * (a positional id, or a word CC-CEDICT has since corrected) is rewritten to its successor.
+ * Run once the pack is installed and before anything reads list items. Costs a few small
+ * queries when there is nothing to do. Returns how many ids it rewrote.
  */
 fun migrateWordIds(hanzi: HanziRepository, study: StudyRepository): Int {
-    val legacy = study.legacyWordIds()
-    if (legacy.isEmpty()) return 0
-    val renames = hanzi.wordIdAliases(legacy)
+    val renames = hanzi.wordIdAliases(study.storedWordIds())
     study.renameItemIds(renames)
     return renames.size
 }
-

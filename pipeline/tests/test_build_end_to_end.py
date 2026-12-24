@@ -116,6 +116,17 @@ class BuildEndToEndTest(unittest.TestCase):
             self.quietly(build.build)
         self.assertEqual([("w000001",)], self.rows("hanzi.db", "SELECT old_id FROM word_id_alias"))
 
+    def test_a_rebuild_maps_a_corrected_word_to_its_new_id(self):
+        self.quietly(build.build)
+        self.quietly(package.package)
+        [(before,)] = self.rows("core.db", "SELECT id FROM word")
+        self.write_snapshot("cedict", {"cedict_ts.u8": "說明 说明 [shuo1 ming5] /to explain/\n"})
+        self.quietly(build.build)
+        self.quietly(package.package)
+        [(after,)] = self.rows("core.db", "SELECT id FROM word")
+        self.assertNotEqual(before, after)
+        self.assertEqual([(before, after)], self.rows("core.db", "SELECT old_id, new_id FROM word_id_alias"))
+
     def test_two_builds_of_the_same_snapshots_are_identical(self):
         dumps = []
         for _ in range(2):

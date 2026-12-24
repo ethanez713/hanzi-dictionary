@@ -101,12 +101,10 @@ CREATE TABLE word_char (
 );
 CREATE INDEX idx_word_char_glyph ON word_char(glyph_id);
 
--- Word ids used to be positional ("w000123", the n-th kept CC-CEDICT entry) and shifted
--- whenever a rebuild changed the input. They are now derived from the entry itself; this
--- maps each old positional id, as this build would have assigned it, to the new id, so an
--- installed app can rewrite the ids stored in user.db once. Right only for a user.db written
--- against a pack built from the same snapshots — which is why the switch should be built
--- from the snapshots the installed pack came from.
+-- Word ids an earlier pack used, mapped to the entry's id here, so the app can rewrite the ids
+-- stored in user.db. Two kinds: positional ids ("w000123", the n-th kept CC-CEDICT entry), right
+-- only for the CC-CEDICT release they were numbered from (build.POSITIONAL_ID_CEDICT), and ids
+-- of entries CC-CEDICT has since corrected (word_ids.py).
 CREATE TABLE word_id_alias (
     old_id TEXT PRIMARY KEY,
     new_id TEXT NOT NULL

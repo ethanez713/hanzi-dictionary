@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from fetchers.common import SNAPSHOT_ROOT
-from pipeline import dong, load, lookalike, merge, normalize, parsers, phonetic, pinyin, quality, radicals
+from pipeline import dong, load, lookalike, merge, normalize, parsers, phonetic, pinyin, quality, radicals, word_ids
 from pipeline.normalize import GlyphEntity
 
 SOURCES = ["unihan", "makemeahanzi", "cjkvi-ids", "opencc", "wiktextract", "hsk", "cedict", "wordfreq"]
@@ -426,6 +426,20 @@ def mark_unnatural(rows: list[tuple]) -> list[tuple]:
     return out
 
 
+def with_carried_word_ids(positional: list[tuple], word_rows: list[tuple]) -> list[tuple]:
+    """[positional] aliases plus those carried from the last packaged pack (see word_ids)."""
+    previous = word_ids.read_previous(BUILD_DIR / "core.db")
+    if previous is None:
+        print("  word ids: no earlier core.db to compare with. If one has shipped, put it back and rebuild, "
+              "or words saved under an id that changed are lost")
+        return positional
+    carried, lost = word_ids.carry_over(previous, [word_ids.Word(*row[:4]) for row in word_rows])
+    if lost:
+        print(f"  word ids: WARNING {len(lost)} words of the previous pack have no clear successor; anything saved "
+              "under them is orphaned: " + " ".join(f"{w.simp}[{w.pinyin}]" for w in lost[:20]))
+    return sorted({**carried, **dict(positional)}.items())
+
+
 def single_char_cedict_defs(cedict_dir: Path) -> dict[str, list[str]]:
     """Simplified character -> its CC-CEDICT senses, which build_words drops as too short.
 
@@ -647,6 +661,7 @@ def build() -> Path:
     word_rows, word_char_rows, word_alias_rows = build_words(snapshot_paths, glyph_ids={f"U+{cp:04X}" for cp in selected})
     if manifests["cedict"]["version"] != POSITIONAL_ID_CEDICT:
         word_alias_rows = []
+    word_alias_rows = with_carried_word_ids(word_alias_rows, word_rows)
 
     # Example sentences (Tatoeba) — resolved on its own so the SOURCES list that drives
     # normalize stays character-data only; its manifest still joins the source table.

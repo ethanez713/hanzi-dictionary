@@ -60,7 +60,7 @@ class WordIdMigrationTest {
         assertEquals(card.copy(itemId = studiedStable), study.cardState(studiedStable))
         assertEquals(2, study.reviewHistory(listOf(studiedStable)).getValue(studiedStable).size)
         assertTrue(user.isKnown(archivedStable))
-        assertTrue(study.legacyWordIds().isEmpty())
+        assertTrue(study.storedWordIds().none { it.length == 7 })
         assertEquals(0, migrateWordIds(hanzi, study), "a second start has nothing left to do")
     }
 
@@ -76,6 +76,21 @@ class WordIdMigrationTest {
 
         assertEquals(card.copy(itemId = studiedStable), assertNotNull(study.cardState(studiedStable)))
         assertNull(study.cardState(studied.itemId))
-        assertTrue(study.legacyWordIds().isEmpty())
+        assertTrue(study.storedWordIds().none { it.length == 7 })
+    }
+
+    /** CC-CEDICT corrects a pinyin: the entry's content-hash id changes and the pack maps it. */
+    @Test
+    fun aStableIdThatALaterPackReplacedFollowsItsWord() {
+        val corrected = "wcccccccccccc"
+        packDriver.execute(null, "INSERT INTO word_id_alias VALUES ('$studiedStable', '$corrected')", 0)
+        val list = study.createList("Saved", now)
+        listOf(StudyItem.word(studiedStable), character).forEach { study.addToList(list, it, now) }
+        val card = study.grade(StudyItem.word(studiedStable), Rating.GOOD, now = now)
+
+        assertEquals(1, migrateWordIds(hanzi, study))
+
+        assertEquals(setOf(corrected, character.itemId), study.itemsInList(list).map { it.itemId }.toSet())
+        assertEquals(card.copy(itemId = corrected), study.cardState(corrected))
     }
 }

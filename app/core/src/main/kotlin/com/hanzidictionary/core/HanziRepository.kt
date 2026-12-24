@@ -656,8 +656,8 @@ class HanziRepository(
         )
     }
 
-    /** Stable ids for the positional word ids in [oldIds]. Empty for a pack built before ids
-     * were stable — that pack still uses the positional ids, so there is nothing to map. */
+    /** Successors of the word ids in [oldIds] this pack has replaced; ids still in use are not
+     * in the map. Empty for a pack without the table: that pack still uses the positional ids. */
     fun wordIdAliases(oldIds: Collection<String>): Map<String, String> = try {
         oldIds.chunked(500).flatMap { db.hanziQueries.wordIdAliases(it).executeAsList() }
             .associate { it.old_id to it.new_id }
