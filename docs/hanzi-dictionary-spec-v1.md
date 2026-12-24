@@ -34,7 +34,7 @@ Intermediate self-learners (≈300–2,000 known characters) who already own Ple
 | Platform | Native: Kotlin/Compose Android; Swift/SwiftUI iOS later; web later |
 | Business | Free; no monetization; ads permissible later (BY-SA allows commercial use) |
 | Data strategy | Open sources only; no human/LLM etymology review; cross-reference + computed validation; provenance-first display |
-| Dataset | Built for public release (layered licenses); the repo stays private until that call is made |
+| Dataset | Built so it can be released (layered licenses). The code, schema and docs are public; a built pack is not published |
 | Infra | None. Offline-first; data packs via GitHub Releases when updates ship |
 | Distribution | Sideloaded; Google Play for a public launch |
 | Telemetry | None until a Play listing. Then opt-in (default off): Firebase Analytics + Crashlytics, single toggle |
@@ -55,7 +55,7 @@ Canonical per-source table: `docs/ATTRIBUTIONS.md`. In brief:
 | FrequencyWords (OpenSubtitles) | word frequency ranks | CC BY-SA 4.0 |
 | complete-hsk-vocabulary | HSK 3.0 levels | MIT |
 | Tatoeba | example sentences | CC BY 2.0 FR |
-| Dong Chinese wiki dumps | private QA of component functions for the top ~1000; not for the published dump until license is confirmed | unconfirmed |
+| Dong Chinese lexicon | component functions and formation types for ~4,500 characters, in personal builds only; not for a published pack until its license is confirmed | unconfirmed |
 
 **Excluded:** 小學堂 & hanziyuan.net images (rights unclear), SUBTLEX-CH (research license), Baxter-Sagart's own distribution files (possible NC terms — reconstructions ingested via Wiktionary instead; confirm with counsel).
 
@@ -229,15 +229,15 @@ Confusable quizzes seeded by `confusion_event`s, a look-alike drill, mnemonics l
 
 **Study lists.** Multiple named lists (`study_list`/`list_item`), holding characters *and* words. Membership is per list; **memory is not** — `card_state` is keyed by item alone, so an item in three lists has one schedule. **Archiving is global**: "I know this" writes `known_item`, which every deck filters on, so archiving in one list archives in all of them (and discards the schedule). Archived items stay *in* their lists as a record.
 
-**One editing surface.** Membership checkboxes plus the archive action live in a single sheet opened from an item. On character and word entries the primary button is **"Add to list"** — filing something to study is the common act; archiving is the rare one, and it says on the control that it applies everywhere.
+**Filing from an entry.** On character and word entries the primary button is **"Add to list"**, which files into the active list. Filing something to study is the common act; archiving is the rare one, and it says on the control that it applies everywhere.
 
 **Active list.** One list is active at a time. It is where swipe-right files things and what the home-screen widget follows; "Everything" (all lists pooled) is a valid choice.
 
 **Which flashcard is on screen is a pin**, not composable state (`CardPin` + `deckOpenedAt` in `:core`). Decks get rebuilt constantly; re-dealing the top card each time would lose the card you just looked up. A widget tap sets the pin *and* bumps a resume token so an already-open deck repositions. After 30 minutes idle (`isStaleSession`) the pin, query, lookup stacks and overlay reset and the app lands on Study; an arriving intent still wins.
 
-**Home-screen widget.** One card from the active list. Launchers give widgets taps and no gestures, so the swipe grammar becomes three tap zones: left = Again, right = Good, middle flips the card and then opens **that item in a lookup sheet over Study**, pinning it so Practice resumes on it too. Grading only — archiving needs the full entry. Feedback arrives one card late (the answer to the card just graded is echoed under the next one), because a widget cannot reveal-then-advance without a timer. Built on `RemoteViews` (whitelist view classes only; a bare `<View>` makes the launcher refuse the widget).
+**Home-screen widget.** One card from the active list. Launchers give widgets taps and no gestures, so the swipe grammar becomes three tap zones: left = Again, right = Good, middle flips the card and then opens **that item in a lookup sheet over Study**, pinning it so Practice resumes on it too. Grading only — archiving needs the full entry. A grade deals the next card face-down. Built on `RemoteViews` (whitelist view classes only; a bare `<View>` makes the launcher refuse the widget).
 
-**Study reminder.** An optional notification (Settings → Reminders, off by default) is the practice screen in miniature, in the app's own palette and type (amber ✗ AGAIN and jade ✓ KNEW gutters, a paper0 card with the glyph in Noto CJK; text is drawn as bitmaps because RemoteViews only get system fonts): the gutters grade in place (`review_log.origin = 'notification'`), and a tap on the card opens it through the widget's hand-off. After a grade the next card is dealt with the *previous* card's answer shown above it, ending after five cards. An hourly WorkManager job only asks the pure `shouldNudge` rules (`core/Nudge.kt`): inside a waking window, something due or unseen, and either *adaptive* (about a day after the last review, once a day, skipped if you already studied, backing off to every 48 h after four ignored nudges) or *interval* (every 2/4/8 h). Rationale and caveats: `docs/research/flashcard-retirement.md`.
+**Study reminder.** An optional notification (Settings → Reminders, off by default) is the practice screen in miniature, in the app's own palette and type (amber ✗ AGAIN and jade ✓ KNEW gutters, a paper0 card with the glyph in Noto CJK; text is drawn as bitmaps because RemoteViews only get system fonts): the gutters grade in place (`review_log.origin = 'notification'`), and a tap on the card opens it through the widget's hand-off. After a grade the next card is dealt with the *previous* card's answer shown above it, until nothing is owed; a reminder swiped away before then comes back after the re-show interval. An hourly WorkManager job only asks the pure `shouldNudge` rules (`core/Nudge.kt`): inside a waking window, something due or unseen, and either *adaptive* (about a day after the last review, or after the interval when today's studying left cards owed) or *interval* (every few hours). Rationale and caveats: `docs/research/flashcard-retirement.md`.
 
 **Retiring a card.** The app never archives on its own and never treats one correct answer as learned. `core/Mastery.kt` derives *learned* / *ready to archive* / *struggling* from graded history (a streak of ≥ 3 successes on distinct days, the latest after a long gap, a success after ≥ 30 days and FSRS stability ≥ 30 days for "ready"; any miss resets), shown as a tag and a "Ready to archive" filter on list detail and as an evidence line above the Archive button in the lookup sheet. `review_log.reveal_ms` records face-down time on the practice screen; it is recorded, not yet used.
 

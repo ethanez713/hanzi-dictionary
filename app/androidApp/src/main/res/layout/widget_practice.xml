@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home-screen flashcard (spec §17). Launchers give widgets taps but never gestures, so
      the app's swipe grammar becomes tap targets: one full-height gutter per verb, ✗ on the
-     left and ✓ on the right — exactly the two verbs the practice screen grades with.
-     (Hard/Easy used to split each gutter into stacked halves; they're gone app-wide — a
-     half-height strip on a 3-cell widget is a mis-tap waiting to happen, and having the
-     same two verbs in both places is worth more than the extra scale.) The card in the
+     left and ✓ on the right — exactly the two verbs the practice screen grades with. The card in the
      middle flips to reveal the answer and, once revealed, opens the app on this exact card.
      No list name is drawn: on a widget that real estate is worth more as card. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"

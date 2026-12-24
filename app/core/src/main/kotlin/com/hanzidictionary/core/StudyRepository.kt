@@ -301,7 +301,7 @@ class StudyRepository(
         q.reviewCountSince(startOfLocalDay(now)).executeAsOne()
 
     /**
-     * Review rows since local midnight, triage excluded. The daily-goal ring counts
+     * Review rows since local midnight, triage excluded. The daily goal counts
      * gradings; a triage "know" is a claim, so it stays out. [reviewsToday] still
      * counts every row — the Library total includes those claims. Row count, not
      * distinct items: grading the same card twice is two reviews.
