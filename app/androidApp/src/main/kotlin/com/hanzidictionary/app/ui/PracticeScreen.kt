@@ -69,6 +69,7 @@ import com.hanzidictionary.core.deckOpenedAt
 import com.hanzidictionary.core.finalCheckStudyLine
 import com.hanzidictionary.core.newMilestone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,14 +119,36 @@ fun PracticeScreen(
     // "Keep going" after a finished session deals a fresh deck from the same source.
     var reloadDeck by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(source, resumeToken, reloadDeck) {
-        loaded = false
-        val (entries, found) = withContext(Dispatchers.IO) {
+    var dealtFrom by remember { mutableStateOf<DeckSource?>(null) }
+    // The newest grade or archive still being written; a deck read before it lands is out of date.
+    var lastWrite by remember { mutableStateOf<Job?>(null) }
+
+    suspend fun readDeck(): Pair<List<DeckEntry>, Map<String, ItemSummary>> {
+        lastWrite?.join()
+        return withContext(Dispatchers.IO) {
             val candidates = resolveCandidates(app, repository, hskLevels, source)
             val deck = app.studyRepository.buildDeck(candidates)
             val sums = repository.itemSummaries(deck.map { it.item }).associateBy { it.item.itemId }
             deck.filter { it.item.itemId in sums } to sums
         }
+    }
+
+    LaunchedEffect(source, resumeToken, reloadDeck) {
+        // Coming back to a session under way refreshes it behind the card on screen; only a
+        // different or finished deck shows the loading state.
+        val underWay = loaded && dealtFrom == source && state.current != null
+        if (!underWay) loaded = false
+        var dealtBefore = state.dealt
+        var deck = readDeck()
+        while (underWay && state.dealt != dealtBefore) {
+            dealtBefore = state.dealt
+            deck = readDeck()
+        }
+        val (entries, found) = deck
+        val pin = app.practiceCardPin
+        state = if (underWay) state.refreshed(entries, pin) else deckOpenedAt(entries, pin)
+        summaries = found
+        dealtFrom = source
         val chrome = withContext(Dispatchers.IO) {
             val study = app.studyRepository
             val now = System.currentTimeMillis()
@@ -144,11 +167,13 @@ fun PracticeScreen(
         newWordsWanted = chrome.newWordsWanted
         finalCheckReady = chrome.finalCheckReady
         streak = chrome.streak
-        state = deckOpenedAt(deck = entries, pin = app.practiceCardPin)
-        summaries = found
         val hit = chrome.milestone
-        if (hit != null) markMilestoneShown(app, hit)
-        banner = hit?.let { ShownMilestone(it.message, state.dealt) }
+        if (hit != null) {
+            markMilestoneShown(app, hit)
+            banner = ShownMilestone(hit.message, state.dealt)
+        } else if (!underWay) {
+            banner = null
+        }
         loaded = true
     }
 
@@ -185,7 +210,7 @@ fun PracticeScreen(
         // card this grade revealed.
         state = state.advance(requeue = rating == Rating.AGAIN)
         val noteDealt = state.dealt
-        scope.launch {
+        lastWrite = scope.launch {
             val followUp = withContext(Dispatchers.IO) {
                 app.studyRepository.grade(entry.item, rating, revealMs = reveal)
                 val now = System.currentTimeMillis()
