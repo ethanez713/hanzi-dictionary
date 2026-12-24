@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
             // APK. That used to happen on the main thread the moment AppRoot touched the
             // repository, freezing a blank window for the whole copy.
             var packReady by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(app.packOpened) }
+            // Opening an installed pack is a blink; only the copy is worth a message.
+            val installing = androidx.compose.runtime.remember { !app.packOpened && PackManager.needsInstall(app) }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 if (!packReady) {
                     kotlinx.coroutines.withContext(Dispatchers.IO) { app.repository }
@@ -91,7 +93,7 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(darkTheme = dark) {
                 if (!packReady) {
-                    com.hanzidictionary.app.ui.PackInstalling()
+                    if (installing) com.hanzidictionary.app.ui.PackInstalling()
                     return@AppTheme
                 }
                 AppRoot(
