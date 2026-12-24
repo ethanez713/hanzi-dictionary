@@ -495,8 +495,8 @@ fun SearchScreen(
     // Characters and words are queried together so both sections land in the same frame:
     // if they raced, a words-first frame would put the words header at the top of the
     // LazyColumn and the character rows would then be inserted above the viewport.
-    // Carries the query it answers, so "No results" is said only about a finished search —
-    // not, as it was, while the first query was still running.
+    // Carries the query it answers: until the next answer lands the previous results stay up,
+    // and "No results" is said only about a finished search.
     val (answered, results, wordHits) = produceState(
         initialValue = Triple<String?, List<SearchResult>, List<WordHit>>(null, emptyList(), emptyList()),
         query, composeMode,
@@ -641,7 +641,7 @@ fun SearchScreen(
                     onExitSelect = ::exitSelect,
                     onToggleSelectAll = ::toggleSelectAll,
                 )
-            } else if (answered != query) {
+            } else if (answered != query && results.isEmpty() && wordHits.isEmpty()) {
                 Text(
                     "Searching…",
                     modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
