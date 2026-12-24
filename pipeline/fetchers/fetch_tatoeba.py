@@ -17,7 +17,7 @@ import tarfile
 from datetime import date
 from pathlib import Path
 
-from fetchers.common import download, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import download, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 BASE = "https://downloads.tatoeba.org/exports"
 CMN_URL = f"{BASE}/per_language/cmn/cmn_sentences.tsv.bz2"
@@ -40,7 +40,7 @@ def fetch(force: bool = False) -> Path:
         print(f"tatoeba {version} already fetched, skipping")
         return snapshot_dir("tatoeba", version)
 
-    out_dir = snapshot_dir("tatoeba", version)
+    out_dir = start_snapshot("tatoeba", version)
     cmn = out_dir / "cmn_sentences.tsv"
     eng = out_dir / "eng_sentences.tsv"
     links = out_dir / "links.csv"

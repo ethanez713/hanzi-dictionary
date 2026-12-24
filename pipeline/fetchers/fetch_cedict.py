@@ -10,7 +10,7 @@ import gzip
 import re
 from pathlib import Path
 
-from fetchers.common import SNAPSHOT_ROOT, download, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import SNAPSHOT_ROOT, download, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 URL = "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz"
 LICENSE = "CC BY-SA 4.0"
@@ -30,7 +30,7 @@ def fetch(force: bool = False) -> Path:
         tmp.parent.rmdir()
         return snapshot_dir("cedict", version)
 
-    out_dir = snapshot_dir("cedict", version)
+    out_dir = start_snapshot("cedict", version)
     dest = out_dir / "cedict_ts.u8"
     dest.write_text(text, encoding="utf-8")
     tmp.unlink()

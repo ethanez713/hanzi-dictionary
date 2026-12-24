@@ -14,7 +14,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from fetchers.common import git_shallow_clone, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import git_shallow_clone, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 REPO_URL = "https://github.com/peterolson/chinese-lexicon"
 LICENSE = "UNCONFIRMED — private validation use only, not for publication (spec §5)"
@@ -32,7 +32,7 @@ def fetch(force: bool = False) -> Path:
         shutil.rmtree(tmp_clone)
         return snapshot_dir("dong-chinese-lexicon-PRIVATE", version)
 
-    out_dir = snapshot_dir("dong-chinese-lexicon-PRIVATE", version)
+    out_dir = start_snapshot("dong-chinese-lexicon-PRIVATE", version)
     tracked = []
     for rel in TRACKED_FILES:
         src = tmp_clone / rel

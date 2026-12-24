@@ -9,7 +9,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from fetchers.common import git_shallow_clone, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import git_shallow_clone, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 REPO_URL = "https://github.com/drkameleon/complete-hsk-vocabulary"
 LICENSE = "MIT"
@@ -27,7 +27,7 @@ def fetch(force: bool = False) -> Path:
         shutil.rmtree(tmp_clone)
         return snapshot_dir("hsk", version)
 
-    out_dir = snapshot_dir("hsk", version)
+    out_dir = start_snapshot("hsk", version)
     tracked = []
     for name in TRACKED_FILES:
         src = tmp_clone / name

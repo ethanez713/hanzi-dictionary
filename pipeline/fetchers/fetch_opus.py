@@ -20,7 +20,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from fetchers.common import download, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import download, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 BASE = "https://object.pouta.csc.fi"
 TED2020_URL = f"{BASE}/OPUS-TED2020/v1/moses/en-zh_cn.txt.zip"
@@ -38,7 +38,7 @@ def fetch(force: bool = False) -> Path:
         print(f"opus {version} already fetched, skipping")
         return snapshot_dir("opus", version)
 
-    root = snapshot_dir("opus", version)
+    root = start_snapshot("opus", version)
     ted_dir = root / "ted2020"
     ted_dir.mkdir(parents=True, exist_ok=True)
 

@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fetchers.common import download, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import download, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 REPO_URL = "https://github.com/hermitdave/FrequencyWords"
 RAW_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/zh_cn/zh_cn_full.txt"
@@ -32,7 +32,7 @@ def fetch(force: bool = False) -> Path:
         print(f"wordfreq {version} already fetched, skipping")
         return snapshot_dir("wordfreq", version)
 
-    out_dir = snapshot_dir("wordfreq", version)
+    out_dir = start_snapshot("wordfreq", version)
     dest = out_dir / "zh_cn_full.txt"
     try:
         download(RAW_URL, dest)

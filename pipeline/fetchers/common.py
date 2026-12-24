@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import urllib.request
 from dataclasses import dataclass, asdict
@@ -16,6 +17,7 @@ from pathlib import Path
 
 SNAPSHOT_ROOT = Path(__file__).resolve().parent.parent / "data" / "snapshots"
 CHUNK_SIZE = 1 << 20  # 1 MiB
+SOCKET_TIMEOUT = 60
 
 
 @dataclass
@@ -42,6 +44,14 @@ def snapshot_dir(source: str, version: str) -> Path:
     return d
 
 
+def start_snapshot(source: str, version: str) -> Path:
+    """The directory to fetch into, with any manifest removed first: a re-fetch that dies
+    halfway must not leave the old manifest vouching for the new, partial files."""
+    d = snapshot_dir(source, version)
+    (d / "manifest.json").unlink(missing_ok=True)
+    return d
+
+
 def manifest_exists(source: str, version: str) -> bool:
     return (snapshot_dir(source, version) / "manifest.json").exists()
 
@@ -61,16 +71,24 @@ def write_manifest(source: str, url: str, version: str, license_: str, out_dir: 
 
 def download(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(dest.name + ".partial")
     req = urllib.request.Request(url, headers={"User-Agent": "hanzi-dictionary-pipeline/0.1"})
-    with urllib.request.urlopen(req) as resp, dest.open("wb") as out:
+    with urllib.request.urlopen(req, timeout=SOCKET_TIMEOUT) as resp, partial.open("wb") as out:
+        expected = resp.headers.get("Content-Length")
         while chunk := resp.read(CHUNK_SIZE):
             out.write(chunk)
+        received = out.tell()
+    # A chunked read() returns a dropped connection as an ordinary end of file.
+    if expected is not None and received != int(expected):
+        partial.unlink()
+        raise OSError(f"{url}: got {received} of {expected} bytes")
+    partial.replace(dest)
 
 
 def git_shallow_clone(repo_url: str, dest: Path) -> str:
     """Shallow-clone repo_url into dest, return the checked-out commit hash."""
     if dest.exists():
-        subprocess.run(["rm", "-rf", str(dest)], check=True)
+        shutil.rmtree(dest)
     subprocess.run(["git", "clone", "--depth", "1", repo_url, str(dest)], check=True, capture_output=True)
     commit = subprocess.run(
         ["git", "-C", str(dest), "rev-parse", "HEAD"], check=True, capture_output=True, text=True

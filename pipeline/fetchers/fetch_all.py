@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 
 from fetchers import (
+    fetch_cedict,
     fetch_cjkvi_ids,
     fetch_hsk,
     fetch_makemeahanzi,
@@ -21,13 +22,14 @@ FETCHERS = [
     ("opencc", fetch_opencc.fetch),
     ("wiktextract", fetch_wiktextract.fetch),
     ("hsk", fetch_hsk.fetch),
+    ("cedict", fetch_cedict.fetch),
     ("wordfreq", fetch_wordfreq.fetch),
     ("tatoeba", fetch_tatoeba.fetch),
 ]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch all M0 pipeline sources")
+    parser = argparse.ArgumentParser(description="Fetch every source a build needs")
     parser.add_argument("--force", action="store_true", help="re-fetch even if a snapshot already exists")
     parser.add_argument(
         "--only", nargs="+", choices=[name for name, _ in FETCHERS], help="restrict to specific sources"

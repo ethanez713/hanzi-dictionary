@@ -23,7 +23,7 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from fetchers.common import manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 # The .gz variant is ~150 MB on the wire vs. ~1.1 GB for the plain .jsonl — same content,
 # far less to transfer.
@@ -83,7 +83,7 @@ def fetch(force: bool = False) -> Path:
         print(f"wiktextract {version} already fetched, skipping")
         return snapshot_dir("wiktextract", version)
 
-    out_dir = snapshot_dir("wiktextract", version)
+    out_dir = start_snapshot("wiktextract", version)
     gz_path = out_dir / "raw.jsonl.gz"
     filtered_path = out_dir / "zh-single-char.jsonl"
 

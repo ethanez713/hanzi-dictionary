@@ -10,7 +10,7 @@ import zipfile
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from fetchers.common import download, manifest_exists, snapshot_dir, write_manifest
+from fetchers.common import download, manifest_exists, snapshot_dir, start_snapshot, write_manifest
 
 URL = "https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip"
 LICENSE = "Unicode Data Files License (permissive)"
@@ -49,7 +49,7 @@ def fetch(force: bool = False) -> Path:
         print(f"unihan {version} already fetched, skipping")
         return snapshot_dir("unihan", version)
 
-    out_dir = snapshot_dir("unihan", version)
+    out_dir = start_snapshot("unihan", version)
     zip_path = out_dir / "Unihan.zip"
     download(URL, zip_path)
 
