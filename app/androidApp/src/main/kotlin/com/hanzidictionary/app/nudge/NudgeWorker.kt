@@ -37,6 +37,8 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val settings = app.settings.nudgeSettings()
         if (!settings.enabled || !NudgeNotifier.canPost(applicationContext)) return Result.success()
 
+        // Before the deck is read: opening the pack may rename the word ids the deck is made of.
+        app.repository
         val now = System.currentTimeMillis()
         val store = NudgeStore(applicationContext)
         val deck = nudgeDeck(app)

@@ -7,6 +7,7 @@ import com.hanzidictionary.app.nudge.NudgeNotifier
 import com.hanzidictionary.app.nudge.NudgeScheduler
 import com.hanzidictionary.app.photo.MediaStorePhotoSource
 import com.hanzidictionary.app.photo.MlKitTextRecognizer
+import com.hanzidictionary.app.widget.PracticeWidgetUpdater
 import com.hanzidictionary.core.CardPin
 import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.PhotoScanner
@@ -28,9 +29,16 @@ class HanziApp : Application() {
     // the first moment both are available, and it has to happen before anything reads lists.
     val repository: HanziRepository by lazy {
         PackManager.openRepository(this).also {
-            migrateWordIds(it, studyRepository)
+            if (migrateWordIds(it, studyRepository) > 0) dropCardsDrawnUnderOldIds()
             packOpened = true
         }
+    }
+
+    /** The widget and an open reminder show a card by its id, and a grade tapped under a replaced
+     * id is lost. The widget re-deals; the reminder is taken down and comes back on its next tick. */
+    private fun dropCardsDrawnUnderOldIds() {
+        PracticeWidgetUpdater.refresh(this)
+        NudgeScheduler.hideForOpenApp(this)
     }
 
     /** True once [repository] is open, so the UI can tell whether reaching for it would block. */
