@@ -84,6 +84,11 @@ internal object NudgeNotifier {
     @SuppressLint("MissingPermission") // guarded by canPost(); the permission itself is requested from Settings
     fun post(context: Context, title: String, session: NudgeSession, streakInTitle: Boolean) {
         if (!canPost(context)) return
+        // A live card never goes up over the open app. The checks upstream run before the
+        // slow first render (the font load), and a grade's re-post can land just after the app
+        // hid the reminder, so check again at the last moment. The reminder stays open in its
+        // store; leaving the app puts it back (reshowOnLeave).
+        if (session.card != null && (context.applicationContext as? HanziApp)?.inForeground == true) return
         ensureChannel(context)
         val card = session.card
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -251,9 +256,10 @@ internal object NudgeNotifier {
             action = ACTION_GRADE
             putExtra(EXTRA_RATING, rating.name)
             putExtra(EXTRA_ITEM, item.itemId)
-            // Extras don't distinguish PendingIntents; the data URI does — one per verb so the
-            // two gutters don't collapse onto a single intent (same trick as the widget).
-            data = Uri.parse("hanzi://nudge/grade/${rating.name}")
+            // Extras don't distinguish PendingIntents; the data URI does — one per verb *and
+            // card*. With one URI per verb, FLAG_UPDATE_CURRENT rewrote the shared intent's item
+            // to the next card before SystemUI redrew, and a quick second tap passed the check.
+            data = Uri.parse("hanzi://nudge/grade/${rating.name}/${Uri.encode(item.itemId)}")
         }
         return PendingIntent.getBroadcast(
             context,

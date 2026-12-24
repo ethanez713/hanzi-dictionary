@@ -50,6 +50,15 @@ fully replaces the old one.
 - **`app/androidApp/src/main/assets/*.db` are GITIGNORED** (rebuild them, don't commit them).
 - After changing pack *content or schema*, **bump `BUNDLED_PACK_VERSION` in `PackManager.kt`**
   so installed apps re-copy it.
+- **Word ids are content hashes** (`stable_word_id` in `build.py`: "w" + 12 hex of
+  simp|trad|pinyin), because user.db stores them and positional ids re-pointed every list and
+  schedule whenever a rebuild's input changed. The pack's `word_id_alias` maps the old positional
+  ids (as *this* build would have numbered them) to the new ones, and `migrateWordIds` rewrites
+  user.db once on pack open. That map is only right for a user.db written against a pack from the
+  same snapshots — so the first build with stable ids must use the snapshots the installed pack
+  came from; refresh CC-CEDICT only after that. Never hard-code a word id in a test.
+- The FTS tables use `tokenize="unicode61 remove_diacritics 2"`: the default folding leaves the
+  toned ü (ǖǘǚǜ) alone, and "nv"/"lv" then find nothing. `SearchTest` mirrors the definition.
 - Adding a **table/column to the pack** means editing **both** `pipeline/schema.sql` **and**
   the app's `Hanzi.sq` (keep them in sync), and adding the table to `core_tables` in
   `package.py`. `SCHEMA_USER_VERSION` stays **1** — the read-only pack has no migrations, so
@@ -114,17 +123,34 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   sheet. `isStaleSession` in `:core` (30 min, checked in `MainActivity.onStart`) clears the
   pin, the query, both lookup stacks and the overlay, and lands on Study. Intent handlers are
   declared *after* that reset effect in `AppRoot` so an arriving intent has the last word.
-- **A component card opens the component's *character* page, not its component page.** That's
-  what tapping 青 nearly always means. The component page (what else shares this part) is
-  reached from the plain footer links at the foot of an entry in the lookup sheet. Only a
-  combining form with no character of its own (氵) opens the component page directly.
-  `ComponentBreakdown.glyphId` is what makes the distinction.
+- **A component card opens the family of the job its part does in that character** — the sound
+  part of 请 opens 青's sound series, the meaning part opens 讠's meaning family
+  (`familyRoleOf` in `:core`; `LookupEntry.role`/`fromGlyphId` carry it). The component's own
+  character is the "Open character page" link at the head of that page; a part with no sound or
+  meaning role opens its character directly. Don't route the card back to the character page.
+- **The family page (`ComponentFamily.kt`) is a reading surface and ignores study state** — no
+  known-first ordering, no archive or deck markers. Members are HSK characters ordered by the
+  corpus rank of their commonest word, nothing else. Sound groups are toneless syllables;
+  meaning groups are makemeahanzi's per-character hints, which ship as `role_hint` claims
+  (`radicals.role_hint_rows`) because the Dong override replaces the claim that used to carry
+  them. A part with one meaning is one plain list — don't invent sub-uses. `HINT_SYNONYMS` is
+  for outright synonyms only (person/people), not real differences (tree/wood, heart/mind).
 - **The Dictionary tab's inbox feed keeps its scroll position in its own anchor**, not in `LazyListState`'s
   saved state: returning re-runs the photo scan, so the list is empty when the state restores
   and the index clamps to 0. `SearchScreen` re-applies a saved index/offset once `photoFinds`
   is non-null, and only records the position after that — don't "simplify" it back.
 - **After any user-state mutation that changes what's due, poke the widget**
   (`PracticeWidgetUpdater.refresh(context)`) — otherwise a placed widget goes stale.
+- **An Undo must undo exactly what the tap did.** Archive through `StudyRepository.archive` /
+  `archiveAll` and undo with `undoArchive(s)` (they keep the schedule `setKnown` discards); add
+  with `addToListIfAbsent` and offer no Undo when it added nothing. `setKnown(false)` is the
+  deliberate Unarchive, which starts the item fresh.
+- **Study re-reads its deck** (bumps `studyResumeToken`; the pin keeps the card) on return to
+  the foreground, when its lookup sheet closes, on the stale reset, and when any overlay closes
+  — every overlay closes through `closeOverlay()` in `AppRoot`, which also refreshes Library.
+- **Widget and reminder grade taps carry the item they were drawn beside** (in the PendingIntent's
+  data URI, so `FLAG_UPDATE_CURRENT` can't rewrite it) and are dropped if the card has moved on;
+  neither grades an item archived since it was dealt.
 
 - **The study-reminder notification is the widget, enlarged — same verbs, same hand-off.** Two
   grade gutters (Again/Good, no Hard/Easy) either side of the card, graded in place by

@@ -75,6 +75,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -106,6 +108,7 @@ import com.hanzidictionary.core.isTraditionalOnly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,7 +209,9 @@ fun SearchScreen(
         // the writes already happened, so a triaged character simply doesn't come back.
         pending = emptyMap()
         withContext(Dispatchers.IO) {
-            app.createPhotoScanner().scanNewPhotos { done, total -> scanProgress = done to total }
+            app.scanLock.withLock {
+                app.createPhotoScanner().scanNewPhotos { done, total -> scanProgress = done to total }
+            }
         }
         photoFinds = loadPhotoFinds()
     }
@@ -299,10 +304,13 @@ fun SearchScreen(
     // row itself doesn't change — nothing leaves the results list when you save from it.
     fun fileAway(item: StudyItem, label: String) {
         scope.launch {
-            val list = withContext(Dispatchers.IO) {
-                app.studyRepository.ensureActiveList().also {
-                    app.studyRepository.addToList(it.id, item)
-                }
+            val (list, added) = withContext(Dispatchers.IO) {
+                val list = app.studyRepository.ensureActiveList()
+                list to app.studyRepository.addToListIfAbsent(list.id, item)
+            }
+            if (!added) {
+                snackbar.snack("$label is already in ${list.name}")
+                return@launch
             }
             photoFinds = photoFinds?.filterNot { it.glyphId == item.itemId }
             listRefresh++
@@ -329,16 +337,15 @@ fun SearchScreen(
     fun triageAdd(find: SearchResult) {
         scope.launch {
             val item = StudyItem.character(find.glyphId)
-            val list = withContext(Dispatchers.IO) {
-                app.studyRepository.ensureActiveList().also {
-                    app.studyRepository.addToList(it.id, item)
-                }
+            val (list, added) = withContext(Dispatchers.IO) {
+                val list = app.studyRepository.ensureActiveList()
+                list to app.studyRepository.addToListIfAbsent(list.id, item)
             }
             listRefresh++
             PracticeWidgetUpdater.refresh(context)
             pending = pending + (
                 find.glyphId to PendingTriage(AddAction) {
-                    withContext(Dispatchers.IO) {
+                    if (added) withContext(Dispatchers.IO) {
                         app.studyRepository.removeFromList(list.id, item.itemId)
                     }
                     listRefresh++
@@ -422,19 +429,17 @@ fun SearchScreen(
         if (items.isEmpty()) return
         beginBulk(items)
         scope.launch {
-            val list = withContext(Dispatchers.IO) {
-                app.studyRepository.ensureActiveList().also { list ->
-                    for (f in items) {
-                        app.studyRepository.addToList(list.id, StudyItem.character(f.glyphId))
-                    }
-                }
+            // Only what this tap actually added is undone; anything already in the list stays.
+            val (list, added) = withContext(Dispatchers.IO) {
+                val list = app.studyRepository.ensureActiveList()
+                list to items.filter { f -> app.studyRepository.addToListIfAbsent(list.id, StudyItem.character(f.glyphId)) }
             }
             photoFinds = loadPhotoFinds()
             listRefresh++
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack(describeFinds("Added", items), "Undo")) {
                 withContext(Dispatchers.IO) {
-                    for (f in items) app.studyRepository.removeFromList(list.id, f.glyphId)
+                    for (f in added) app.studyRepository.removeFromList(list.id, f.glyphId)
                 }
                 photoFinds = loadPhotoFinds()
                 listRefresh++
@@ -448,15 +453,13 @@ fun SearchScreen(
         if (items.isEmpty()) return
         beginBulk(items)
         scope.launch {
-            withContext(Dispatchers.IO) {
-                for (f in items) app.userRepository.setKnown(f.glyphId, true, StudyItem.KIND_CHARACTER)
+            val undos = withContext(Dispatchers.IO) {
+                items.map { f -> app.studyRepository.archive(StudyItem.character(f.glyphId)) }
             }
             photoFinds = loadPhotoFinds()
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack(describeFinds("Archived", items), "Undo")) {
-                withContext(Dispatchers.IO) {
-                    for (f in items) app.userRepository.setKnown(f.glyphId, false, StudyItem.KIND_CHARACTER)
-                }
+                withContext(Dispatchers.IO) { undos.forEach { app.studyRepository.undoArchive(it) } }
                 photoFinds = loadPhotoFinds()
                 PracticeWidgetUpdater.refresh(context)
             }
@@ -491,21 +494,32 @@ fun SearchScreen(
     // Characters and words are queried together so both sections land in the same frame:
     // if they raced, a words-first frame would put the words header at the top of the
     // LazyColumn and the character rows would then be inserted above the viewport.
-    val (results, wordHits) = produceState(
-        initialValue = emptyList<SearchResult>() to emptyList<WordHit>(),
+    // Carries the query it answers, so "No results" is said only about a finished search —
+    // not, as it was, while the first query was still running.
+    val (answered, results, wordHits) = produceState(
+        initialValue = Triple<String?, List<SearchResult>, List<WordHit>>(null, emptyList(), emptyList()),
         query, composeMode,
     ) {
         val q = query
         value = when {
-            q.isBlank() -> emptyList<SearchResult>() to emptyList()
+            q.isBlank() -> Triple(q, emptyList(), emptyList())
             composeMode && composeParts.isNotEmpty() -> withContext(Dispatchers.IO) {
-                repository.composeSearch(composeParts).filter { glyphPaint.hasGlyph(it.char) } to emptyList()
+                Triple(q, repository.composeSearch(composeParts).filter { glyphPaint.hasGlyph(it.char) }, emptyList())
             }
             else -> withContext(Dispatchers.IO) {
-                repository.search(q).filter { glyphPaint.hasGlyph(it.char) } to repository.searchWords(q)
+                Triple(q, repository.search(q).filter { glyphPaint.hasGlyph(it.char) }, repository.searchWords(q))
             }
         }
     }.value
+    // Opening a result puts the keyboard away: it otherwise sat over the lower results and the
+    // lower half of the sheet until dismissed by hand.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    fun openResult(entry: LookupEntry) {
+        keyboard?.hide()
+        focus.clearFocus()
+        lookupStack.push(entry)
+    }
 
     val bulkCount = visibleFinds.orEmpty().count { it.glyphId in selected }
     Scaffold(
@@ -614,7 +628,7 @@ fun SearchScreen(
                         scope.launch { snackbar.snack("Archived $label") }
                     },
                     onUseClipboard = { onQueryChange(it) },
-                    onAllow = { permissionLauncher.launch(photoPermission) },
+                    onAllow = { requestOrOpenSettings(context, photoPermission) { permissionLauncher.launch(it) } },
                     onRescan = { rescans++ },
                     onAdd = ::triageAdd,
                     onDismiss = ::triageDismiss,
@@ -625,6 +639,13 @@ fun SearchScreen(
                     onToggle = ::toggleSelected,
                     onExitSelect = ::exitSelect,
                     onToggleSelectAll = ::toggleSelectAll,
+                )
+            } else if (answered != query) {
+                Text(
+                    "Searching…",
+                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                    textAlign = TextAlign.Center,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (results.isEmpty() && wordHits.isEmpty()) {
                 Text(
@@ -651,7 +672,7 @@ fun SearchScreen(
                                 secondaryText = r.tradChar,
                                 pinyin = r.primaryPinyin,
                                 gloss = r.definition?.let { displayGloss(it) },
-                                onClick = { lookupStack.push(LookupEntry(glyphId = r.glyphId, displayText = r.char)) },
+                                onClick = { openResult(LookupEntry(glyphId = r.glyphId, displayText = r.char)) },
                             )
                         }
                         HorizontalDivider()
@@ -676,7 +697,7 @@ fun SearchScreen(
                                     pinyin = w.pinyin,
                                     gloss = w.gloss,
                                     glossLines = 1,
-                                    onClick = { lookupStack.push(LookupEntry(wordId = w.id, displayText = w.simp)) },
+                                    onClick = { openResult(LookupEntry(wordId = w.id, displayText = w.simp)) },
                                 )
                             }
                             HorizontalDivider()

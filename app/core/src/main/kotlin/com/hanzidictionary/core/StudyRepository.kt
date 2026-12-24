@@ -5,7 +5,9 @@ import com.hanzidictionary.core.userdb.UserDatabase
 import java.util.TimeZone
 import kotlin.random.Random
 
-/** A studiable item: a character ("U+597D") or a pack word ("w000123"). */
+/** A studiable item: a character ("U+597D") or a pack word ("w" + 12 hex digits, a hash of
+ * the CC-CEDICT entry; older user.db rows may still hold positional "w000123" ids until
+ * [migrateWordIds] rewrites them). */
 data class StudyItem(val itemId: String, val kind: String) {
     val isWord: Boolean get() = kind == KIND_WORD
 
@@ -47,6 +49,11 @@ enum class DeckBucket { DUE, NEW, AHEAD }
 
 data class DeckEntry(val item: StudyItem, val card: CardState?, val bucket: DeckBucket)
 
+/** What [StudyRepository.archive] replaced, for an Undo. [card] is the schedule it discarded
+ * (null if there was none); [wasKnown] means the item was already archived, so undo must
+ * leave it archived. */
+data class ArchiveUndo(val item: StudyItem, val card: CardState?, val wasKnown: Boolean, val knownAddedAt: Long)
+
 /** Where a practice deck's candidates come from. Real lists and the pooled "everything"
  * resolve entirely inside this repository; the HSK/series/encountered sources need the
  * content pack, so the caller resolves those to candidate ids first. */
@@ -80,10 +87,13 @@ class StudyRepository(
     fun lists(): List<StudyList> =
         q.allLists().executeAsList().map { StudyList(it.id, it.name, it.created_at) }
 
-    fun createList(name: String, now: Long = System.currentTimeMillis()): Long {
-        q.insertList(name, now)
-        return q.lastListId().executeAsOne()
-    }
+    fun createList(name: String, now: Long = System.currentTimeMillis()): Long =
+        // One transaction: last_insert_rowid() is per connection, and a widget or reminder
+        // grade landing between the insert and the read would hand back its row instead.
+        q.transactionWithResult {
+            q.insertList(name, now)
+            q.lastListId().executeAsOne()
+        }
 
     fun renameList(listId: Long, name: String) = q.renameList(name, listId)
 
@@ -96,6 +106,71 @@ class StudyRepository(
 
     fun addToList(listId: Long, item: StudyItem, now: Long = System.currentTimeMillis()) =
         q.addListItem(listId, item.itemId, item.kind, now)
+
+    /** [addToList], saying whether it actually added anything. An "Added — Undo" that follows
+     * a no-op add would otherwise remove a membership the user already had. */
+    fun addToListIfAbsent(listId: Long, item: StudyItem, now: Long = System.currentTimeMillis()): Boolean =
+        q.transactionWithResult {
+            val absent = listId !in listIdsContaining(item.itemId)
+            if (absent) q.addListItem(listId, item.itemId, item.kind, now)
+            absent
+        }
+
+    /**
+     * Archives [item] and returns what that replaced. Archiving discards the FSRS schedule
+     * by design, but an Undo offered seconds later has to put the schedule back: without
+     * this a mis-tapped Archive (or a bulk one) returned every card as never-studied.
+     */
+    fun archive(item: StudyItem, now: Long = System.currentTimeMillis()): ArchiveUndo =
+        q.transactionWithResult {
+            val addedAt = q.knownAddedAt(item.itemId).executeAsOneOrNull()
+            val undo = ArchiveUndo(item, cardState(item.itemId), wasKnown = addedAt != null, knownAddedAt = addedAt ?: 0L)
+            if (addedAt == null) q.upsertKnown(item.itemId, item.kind, "known", now)
+            q.deleteCardState(item.itemId)
+            undo
+        }
+
+    /** Word ids still in the old positional form ("w000123") anywhere in user.db. */
+    fun legacyWordIds(): Set<String> = q.legacyWordIds().executeAsList().toSet()
+
+    /**
+     * Rewrites stored word ids old → new everywhere user.db keeps one: archive, lists,
+     * schedules, review history, lookups and triage skips. One transaction, so a kill halfway
+     * leaves the old ids intact to be migrated next time rather than half the tables moved.
+     */
+    fun renameItemIds(renames: Map<String, String>) {
+        if (renames.isEmpty()) return
+        q.transaction {
+            for ((old, new) in renames) {
+                q.renameKnownItem(new, old)
+                q.deleteKnown(old)
+                q.renameListItem(new, old)
+                q.deleteItemFromLists(old)
+                q.renameCardState(new, old)
+                q.deleteCardState(old)
+                q.renameReviewLog(new, old)
+                q.renameLookupEvent(new, old)
+                q.renamePref("$PREF_TRIAGE_SKIP$new", "$PREF_TRIAGE_SKIP$old")
+            }
+        }
+    }
+
+    /** Puts back exactly what [archive] replaced: the archive row as it was, and the schedule. */
+    fun undoArchive(undo: ArchiveUndo) = undoArchives(listOf(undo))
+
+    /** [archive] for many items in one transaction (a bulk edit, an HSK-level import). Only
+     * items not already archived come back, so an Undo touches exactly what the tap changed. */
+    fun archiveAll(items: Collection<StudyItem>, now: Long = System.currentTimeMillis()): List<ArchiveUndo> =
+        q.transactionWithResult { items.map { archive(it, now) }.filterNot { it.wasKnown } }
+
+    fun undoArchives(undos: Collection<ArchiveUndo>) {
+        q.transaction {
+            for (undo in undos) {
+                if (!undo.wasKnown) q.deleteKnown(undo.item.itemId)
+                undo.card?.let { persistCard(it) }
+            }
+        }
+    }
 
     fun removeFromList(listId: Long, itemId: String) = q.removeListItem(listId, itemId)
 
@@ -165,7 +240,11 @@ class StudyRepository(
 
     fun cardStates(itemIds: Collection<String>): Map<String, CardState> {
         if (itemIds.isEmpty()) return emptyMap()
-        return q.cardStatesFor(itemIds).executeAsList().associate { it.item_id to it.toCardState() }
+        // Chunked: user.db runs on the framework SQLite, which caps bound variables at 999
+        // before Android 12, and an HSK deck is bigger than that.
+        return itemIds.chunked(500)
+            .flatMap { q.cardStatesFor(it).executeAsList() }
+            .associate { it.item_id to it.toCardState() }
     }
 
     fun retrievability(card: CardState, now: Long = System.currentTimeMillis()): Double =
@@ -185,13 +264,15 @@ class StudyRepository(
         now: Long = System.currentTimeMillis(),
         revealMs: Long? = null,
     ): CardState {
-        val before = cardState(item.itemId) ?: CardState(item.itemId, item.kind, due = now)
-        val after = fsrs.review(before, rating, now)
-        q.transaction {
+        // Read inside the transaction: two grades of one card racing (a double tap on a
+        // widget gutter) must each build on the other, not both on the same "before".
+        return q.transactionWithResult {
+            val before = cardState(item.itemId) ?: CardState(item.itemId, item.kind, due = now)
+            val after = fsrs.review(before, rating, now)
             persistCard(after)
             persistReview(item.itemId, rating, before, after, origin, now, revealMs)
+            after
         }
-        return after
     }
 
     /** Past gradings of [itemIds], oldest first, for [masteryOf]. */
@@ -264,7 +345,11 @@ class StudyRepository(
         }
         val byRecall = compareBy<DeckEntry> { fsrs.retrievability(it.card!!, now) }
             .thenBy { it.card!!.due }
-        due.sortWith(byRecall)
+        // A card still on its (re)learning steps leads the due bucket. Retrievability counts
+        // whole days, so anything graded today reads 1.0 and would sort after every overdue
+        // review — a card missed ten minutes ago came back last, or not at all on the
+        // widget's 12-card deck, and its ten-minute step meant nothing.
+        due.sortWith(compareBy<DeckEntry> { it.card!!.phase == CardPhase.REVIEW }.then(byRecall))
         ahead.sortWith(byRecall)
 
         val newCards = fresh.take(newAllowance(now)).shuffled()
@@ -327,7 +412,14 @@ class StudyRepository(
     fun streakState(
         now: Long = System.currentTimeMillis(),
         tz: TimeZone = TimeZone.getDefault(),
-    ): StreakState = streak(activity(now, STREAK_LOOKBACK_DAYS, tz).keys, localDay(now, tz))
+    ): StreakState {
+        val s = streak(activity(now, STREAK_LOOKBACK_DAYS, tz).keys, localDay(now, tz))
+        // The lookback only sees 400 days, so a best run older than that used to be forgotten
+        // and "longest" shrank. Keep the best ever seen.
+        val best = q.getPref(PREF_LONGEST_STREAK).executeAsOneOrNull()?.toIntOrNull() ?: 0
+        if (s.longest > best) q.setPref(PREF_LONGEST_STREAK, s.longest.toString())
+        return s.copy(longest = maxOf(best, s.longest))
+    }
 
     /** When the newest grading happened, whatever surface it came from; null if never. */
     fun lastReviewAt(): Long? = q.lastReviewTs().executeAsOne().MAX
@@ -750,6 +842,7 @@ class StudyRepository(
         private const val HISTORY_CHUNK = 500
         private const val PREF_TRIAGE_SKIP = "triage_skip:"
         private const val PREF_MILESTONE = "milestone:"
+        private const val PREF_LONGEST_STREAK = "longest_streak"
 
         /** How long a skipped suggestion stays out of the offer. */
         const val TRIAGE_SKIP_TTL_DAYS = 14L
@@ -780,3 +873,18 @@ private data class NewestReview(
     val difficulty: Double?,
     val rowId: Long,
 )
+
+/**
+ * Carries user.db across the switch from positional to stable word ids: every positional id
+ * it still holds that the installed pack can map is rewritten to that pack's stable id.
+ * Run once the pack is installed and before anything reads list items. Costs one small query
+ * when there is nothing left to do. Returns how many ids it rewrote.
+ */
+fun migrateWordIds(hanzi: HanziRepository, study: StudyRepository): Int {
+    val legacy = study.legacyWordIds()
+    if (legacy.isEmpty()) return 0
+    val renames = hanzi.wordIdAliases(legacy)
+    study.renameItemIds(renames)
+    return renames.size
+}
+

@@ -112,6 +112,7 @@ fun ListDetailScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var learning by remember { mutableStateOf<List<ItemSummary>>(emptyList()) }
+    var itemsLoaded by remember { mutableStateOf(false) }
     var archived by remember { mutableStateOf<List<ItemSummary>>(emptyList()) }
     var cardStates by remember { mutableStateOf<Map<String, CardState>>(emptyMap()) }
     var mastery by remember { mutableStateOf<Map<String, Mastery>>(emptyMap()) }
@@ -128,7 +129,10 @@ fun ListDetailScreen(
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    // Back leaves edit mode first, rather than dropping the whole screen with a selection.
+    // Back leaves edit mode first, rather than dropping the whole screen with a selection;
+    // outside edit mode it closes the list. Without the second handler Back fell through to
+    // the activity and left the app.
+    BackHandler(enabled = !editing, onBack = onBack)
     BackHandler(enabled = editing) { editing = false; selected = emptySet() }
 
     LaunchedEffect(listId, refresh) {
@@ -152,6 +156,7 @@ fun ListDetailScreen(
         cardStates = loaded.cardStates
         mastery = loaded.mastery
         addedAt = loaded.addedAt
+        itemsLoaded = true
     }
 
     /** "Archived Foo" for one, "Archived 3 items" for several. */
@@ -161,16 +166,13 @@ fun ListDetailScreen(
     fun archive(items: List<ItemSummary>) {
         if (items.isEmpty()) return
         scope.launch {
-            withContext(Dispatchers.IO) {
-                for (i in items) app.userRepository.setKnown(i.item.itemId, true, i.item.kind)
-            }
+            // Each archive keeps what it discarded, so Undo puts every schedule back.
+            val undos = withContext(Dispatchers.IO) { items.map { app.studyRepository.archive(it.item) } }
             selected = emptySet()
             refresh++
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack(describe("Archived", items), action = "Undo")) {
-                withContext(Dispatchers.IO) {
-                    for (i in items) app.userRepository.setKnown(i.item.itemId, false, i.item.kind)
-                }
+                withContext(Dispatchers.IO) { undos.forEach { app.studyRepository.undoArchive(it) } }
                 refresh++
                 PracticeWidgetUpdater.refresh(context)
             }
@@ -310,7 +312,7 @@ fun ListDetailScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            if (learning.isEmpty() && archived.isEmpty()) {
+            if (learning.isEmpty() && archived.isEmpty() && itemsLoaded) {
                 item {
                     Text(
                         "Nothing in this list yet. Swipe right on a character or word " +

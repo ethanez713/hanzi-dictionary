@@ -40,21 +40,23 @@ class HanziRepository(
             }
         }
 
-        // 2. FTS: pinyin prefix and/or char, then rank by frequency (nulls last).
+        // 2. FTS, one clause at a time in the spec's order (char, then pinyin, then English),
+        // each ranked by frequency over its whole match set.
         // The FTS index is a search enhancement, not load-bearing: if the query engine
         // rejects it (e.g. a SQLite build without the fts5 module, or a malformed match)
         // degrade to the exact matches from step 1 rather than crashing the caller.
         fun addFtsGlyphs(match: String): Boolean = try {
-            val ftsGlyphIds = ftsQuery(match, limit * 4)
-            val glyphs = db.hanziQueries.glyphsByIds(ftsGlyphIds).executeAsList()
-                .sortedWith(compareBy({ it.freq_rank == null }, { it.freq_rank }))
-            for (g in glyphs) ordered.putIfAbsent(g.id, g.toSearchResult())
+            val ftsGlyphIds = ftsQuery(match, limit * 2)
+            val fresh = ftsGlyphIds.filterNot { it in ordered }
+            val glyphs = db.hanziQueries.glyphsByIds(fresh).executeAsList().associateBy { it.id }
+            val primary = primaryPinyin(glyphs.keys)
+            for (id in fresh) glyphs[id]?.let { g -> ordered.putIfAbsent(g.id, g.toSearchResult(primary[id])) }
             ftsGlyphIds.isNotEmpty()
         } catch (e: Exception) {
             // Swallow: no FTS results, exact hits (if any) still returned below.
             false
         }
-        buildFtsMatch(q)?.let { addFtsGlyphs(it) }
+        for (clause in ftsClauses(q)) addFtsGlyphs(clause)
 
         // 3. Fuzzy fallback (spec §9 "… > English FTS > fuzzy"): a single pinyin-ish
         // token with zero hits retries typo/fuzzy-pinyin variants, first match wins.
@@ -88,32 +90,40 @@ class HanziRepository(
         return tokens.singleOrNull()?.takeIf { t -> t.all { it in 'a'..'z' } }
     }
 
-    private fun buildFtsMatch(q: String): String? {
+    /** The FTS clauses for [q], best kind of match first (spec §9: exact char > pinyin >
+     * English). Run separately so a pinyin query is never outranked by a character that
+     * merely has the letters in its English gloss ("he" must lead with 和, not "heart"). */
+    private fun ftsClauses(q: String): List<String> {
         val hasCjk = q.any { isCjkChar(it) }
         val latinTokens = q.lowercase().split(" ")
             .map { sanitizeFts(it) }
             .filter { t -> t.isNotEmpty() && t.any { it in 'a'..'z' } }
 
         val clauses = mutableListOf<String>()
+        if (hasCjk) clauses += "char:${sanitizeFts(q)}"
         // A character has one pinyin syllable, so the pinyin clause only makes sense
         // for a single token; English glosses are multi-word, so the definition clause
-        // ANDs all tokens (spec §9 ranking: pinyin and English FTS both feed search).
+        // ANDs all tokens.
         // 'v' is not valid pinyin — learners type it for ü ("lv" → 律), and the FTS
-        // tokenizer strips ü's diaeresis to plain u.
+        // tokenizer (remove_diacritics 2) folds ü, toned or not, to plain u.
         if (latinTokens.size == 1) clauses += "pinyin:${latinTokens[0].replace('v', 'u')}*"
-        if (latinTokens.isNotEmpty()) {
-            val defClause = latinTokens.joinToString(" AND ") { "definition:$it*" }
-            clauses += if (latinTokens.size > 1) "($defClause)" else defClause
-        }
-        if (hasCjk) clauses += "char:${sanitizeFts(q)}"
-        return clauses.joinToString(" OR ").ifEmpty { null }
+        if (latinTokens.isNotEmpty()) clauses += latinTokens.joinToString(" AND ") { "definition:$it*" }
+        return clauses
     }
 
     private fun ftsQuery(match: String, limit: Int): Collection<String> {
         val ids = LinkedHashSet<String>()
         driver.executeQuery(
             identifier = null,
-            sql = "SELECT glyph_id FROM glyph_fts WHERE glyph_fts MATCH ? LIMIT ?",
+            // Ranked in SQL over the whole match set: a LIMIT taken first keeps whatever
+            // comes first by rowid, which is code-point order, and drops common characters
+            // from any big match ("yi", "shi").
+            sql = """
+                SELECT glyph_fts.glyph_id FROM glyph_fts JOIN glyph ON glyph.id = glyph_fts.glyph_id
+                WHERE glyph_fts MATCH ?
+                ORDER BY (glyph.freq_rank IS NULL), glyph.freq_rank, glyph.id
+                LIMIT ?
+            """.trimIndent(),
             mapper = { cursor: SqlCursor ->
                 while (cursor.next().value) {
                     cursor.getString(0)?.let { ids.add(it) }
@@ -232,10 +242,16 @@ class HanziRepository(
                     j++
                     sb.append(
                         when (defsJson[j]) {
-                            'n' -> '\n'; 't' -> '\t'; 'u' -> {
-                                val code = defsJson.substring(j + 1, j + 5).toInt(16)
-                                j += 4
-                                code.toChar()
+                            'n' -> '\n'; 't' -> '\t'; 'r' -> '\r'; 'b' -> '\b'; 'f' -> '\u000C'
+                            'u' -> {
+                                // A truncated escape is kept as text rather than throwing.
+                                val code = defsJson.substring(j + 1, minOf(j + 5, defsJson.length)).toIntOrNull(16)
+                                if (code != null && j + 4 < defsJson.length) {
+                                    j += 4
+                                    code.toChar()
+                                } else {
+                                    'u'
+                                }
                             }
                             else -> defsJson[j]
                         },
@@ -291,11 +307,16 @@ class HanziRepository(
             }
         }
         if (latinTokens.isNotEmpty()) {
+            // 'v' stands in for ü ("lv", "nv") and never appears in real pinyin; fold it first
+            // so "lvyou" segments like "luyou".
+            val typed = latinTokens.map { it.replace('v', 'u') }
             val syllables =
-                if (latinTokens.size == 1) segmentPinyin(latinTokens[0], pinyinSyllables) ?: latinTokens
-                else latinTokens
-            // 'v' stands in for ü ("lv", "nv") and never appears in real pinyin.
-            collect("(" + syllables.joinToString(" AND ") { "pinyin:${it.replace('v', 'u')}*" } + ")")
+                if (typed.size == 1) segmentPinyin(typed[0], pinyinSyllables) ?: typed
+                else typed
+            // The syllables in the order typed come first ("yisheng" is 医生, not 生意 or 应声);
+            // the any-order, every-syllable-a-prefix form then fills in behind it.
+            if (syllables.size > 1) collect("pinyin:\"" + syllables.joinToString(" ") + "\"*")
+            collect("(" + syllables.joinToString(" AND ") { "pinyin:$it*" } + ")")
             // English-gloss matches demote proper nouns: "qing" must not surface
             // Qinghai counties. Sound matches don't — 中国 is capitalized AND common.
             collect("(" + latinTokens.joinToString(" AND ") { "defs:$it*" } + ")", demoteProperNouns = true)
@@ -424,7 +445,7 @@ class HanziRepository(
                 if (out.size >= limit) return out
                 if (!seen.add(id)) continue
                 db.hanziQueries.glyphWithPinyin(id).executeAsOneOrNull()?.let {
-                    out.add(LookAlike(it.id, it.char, it.pinyin, it.definition?.let(::firstSense), component))
+                    out.add(LookAlike(it.id, it.char, it.pinyin.ifEmpty { null }, it.definition?.let(::firstSense), component))
                 }
             }
         }
@@ -452,7 +473,7 @@ class HanziRepository(
         fun enrich(glyphId: String): LookAlike? {
             if (glyphId in self || glyphId in out) return null
             val g = db.hanziQueries.glyphWithPinyin(glyphId).executeAsOneOrNull() ?: return null
-            return LookAlike(g.id, g.char, g.pinyin, g.definition?.let(::firstSense))
+            return LookAlike(g.id, g.char, g.pinyin.ifEmpty { null }, g.definition?.let(::firstSense))
         }
 
         // Visual confusables of each character first (rare, so high-signal).
@@ -469,7 +490,7 @@ class HanziRepository(
         for (row in db.hanziQueries.seriesSiblings(glyphIds, maxRank, pool).executeAsList()) {
             if (out.size >= limit) break
             if (row.id in self || row.id in out) continue
-            out[row.id] = LookAlike(row.id, row.char, row.pinyin, row.definition?.let(::firstSense))
+            out[row.id] = LookAlike(row.id, row.char, row.pinyin.ifEmpty { null }, row.definition?.let(::firstSense))
         }
         return out.values.take(limit)
     }
@@ -574,6 +595,76 @@ class HanziRepository(
 
     /** Of [ids], the subset that exist as glyphs in the pack — used to drop dead links
      * (e.g. an OCR'd character outside the T1/T2 coverage) before showing them. */
+    /**
+     * The family page for [componentId]: the HSK characters built on it, grouped by the
+     * sounds it stands for and by the things it means (see ComponentFamily.kt for the rules).
+     * [originGlyphId] is the character the reader tapped through from; it is kept in the pool
+     * even when it has no HSK level.
+     *
+     * The sound side reads [componentId] alone — a sound part is one specific character — while
+     * the meaning side pools every shape of the radical, so 水 and 氵 are one family.
+     */
+    fun componentFamily(componentId: String, originGlyphId: String? = null): ComponentFamily {
+        val forms = componentForms(componentId)
+        val rows = db.hanziQueries.familyMembers(forms, originGlyphId ?: "").executeAsList()
+
+        val words = rows.map { it.anchorWordId }.filter { it.isNotEmpty() }.distinct().chunked(500)
+            .flatMap { db.hanziQueries.wordsByIds(it).executeAsList() }
+            .associateBy { it.id }
+        // A character can carry the same part twice (林 = 木 + 木): one row per character.
+        val soundRows = rows.filter { it.componentId == componentId && isSoundBearing(it.function) }
+            .distinctBy { it.glyphId }
+        val meaningRows = rows.filter { isMeaningBearing(it.function) }.distinctBy { it.glyphId }
+
+        val readings = soundRows.map { it.glyphId }.chunked(500)
+            .flatMap { db.hanziQueries.pinyinReadingsFor(it).executeAsList() }
+            .sortedWith(compareBy({ it.freq == null }, { -(it.freq ?: 0L) }))
+            .groupBy({ it.glyph_id }, { it.value_ })
+
+        fun member(r: com.hanzidictionary.core.db.FamilyMembers, hint: String? = null) = FamilyMember(
+            glyphId = r.glyphId,
+            char = r.char,
+            pinyin = r.pinyin.ifEmpty { null },
+            // CC-CEDICT first, as everywhere else: Unihan's gloss is the classical one.
+            gloss = firstSenses(r.cedictDefs, 1) ?: r.definition?.let { firstSense(displayGloss(it)) },
+            word = words[r.anchorWordId]?.let { w -> FamilyWord(w.id, w.simp, w.pinyin, firstSenses(w.defs, 1)) },
+            wordRank = r.wordRank.takeIf { it > 0 },
+            hint = hint,
+            readings = readings[r.glyphId].orEmpty(),
+        )
+
+        val hints = meaningRows.map { it.glyphId }.chunked(500)
+            .flatMap { db.hanziQueries.roleHintsFor(it).executeAsList() }
+            .mapNotNull { claim ->
+                // {"component": …, "hint": …} flattens to [key, value, key, value].
+                val fields = parseSenses(claim.value_).chunked(2).filter { it.size == 2 }.associate { it[0] to it[1] }
+                val hint = fields["hint"]
+                if (hint != null && fields["component"] in forms) claim.subject_id to hint else null
+            }.toMap()
+
+        val ownGlyph = if (componentId.startsWith("ids:")) null
+        else db.hanziQueries.glyphByChar(componentId).executeAsList().firstOrNull()
+        val ownReadings = ownGlyph?.let { g ->
+            db.hanziQueries.readingsForGlyph(g.id).executeAsList().filter { it.system == "pinyin" }.map { it.value_ }
+        }.orEmpty()
+
+        return ComponentFamily(
+            forms = forms,
+            roleGloss = forms.firstNotNullOfOrNull { db.hanziQueries.componentGlossFor(it).executeAsOneOrNull() },
+            sound = soundSeries(ownReadings, soundRows.map { member(it) }),
+            meaning = meaningFamily(meaningRows.map { member(it, hints[it.glyphId]) }),
+        )
+    }
+
+    /** Stable ids for the positional word ids in [oldIds]. Empty for a pack built before ids
+     * were stable — that pack still uses the positional ids, so there is nothing to map. */
+    fun wordIdAliases(oldIds: Collection<String>): Map<String, String> = try {
+        oldIds.chunked(500).flatMap { db.hanziQueries.wordIdAliases(it).executeAsList() }
+            .associate { it.old_id to it.new_id }
+    } catch (e: Exception) {
+        emptyMap()  // no word_id_alias table in this pack
+    }
+
     fun existingGlyphIds(ids: Collection<String>): Set<String> {
         if (ids.isEmpty()) return emptySet()
         return db.hanziQueries.glyphsByIds(ids.toList()).executeAsList().map { it.id }.toSet()
@@ -673,8 +764,17 @@ class HanziRepository(
         val byId = ids.chunked(500)
             .flatMap { db.hanziQueries.glyphsByIds(it).executeAsList() }
             .associateBy { it.id }
-        return ids.mapNotNull { byId[it]?.toSearchResult() }
+        val primary = primaryPinyin(byId.keys)
+        return ids.mapNotNull { id -> byId[id]?.let { it.toSearchResult(primary[id]) } }
     }
+
+    /** Each glyph's commonest pinyin reading, in one query per 500 ids — not one per glyph,
+     * which made a 600-item list 600 queries and search hundreds per keystroke. */
+    private fun primaryPinyin(ids: Collection<String>): Map<String, String> =
+        ids.chunked(500)
+            .flatMap { db.hanziQueries.pinyinReadingsFor(it).executeAsList() }
+            .groupBy { it.glyph_id }
+            .mapValues { (_, rows) -> rows.maxBy { it.freq ?: 0L }.value_ }
 
     /**
      * Display text for study items of either kind, in the order given (spec §17). Lists,
@@ -734,12 +834,9 @@ class HanziRepository(
         return result
     }
 
-    private fun com.hanzidictionary.core.db.Glyph.toSearchResult(): SearchResult {
-        val py = db.hanziQueries.readingsForGlyph(id).executeAsList()
-            .filter { it.system == "pinyin" }
-            .maxByOrNull { it.freq ?: 0L }?.value_
-        return SearchResult(id, char, py, definition, freq_rank, hsk, scripts = scripts)
-    }
+    private fun com.hanzidictionary.core.db.Glyph.toSearchResult(
+        py: String? = primaryPinyin(listOf(id))[id],
+    ): SearchResult = SearchResult(id, char, py, definition, freq_rank, hsk, scripts = scripts)
 }
 
 /** First sense only — drill cards and component hints want "clear, pure", not the

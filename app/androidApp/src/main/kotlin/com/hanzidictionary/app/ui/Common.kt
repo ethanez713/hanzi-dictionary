@@ -1,5 +1,7 @@
 package com.hanzidictionary.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import android.Manifest
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -82,9 +84,14 @@ fun AppSnackbarHost(state: SnackbarHostState) {
  * action is only ever the undo for it. Undo has a deadline in any case — a few seconds after
  * a swipe you have moved on, and the bar is just occluding the next thing you're triaging.
  */
-suspend fun SnackbarHostState.snack(message: String, action: String? = null): Boolean =
-    showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short) ==
+suspend fun SnackbarHostState.snack(message: String, action: String? = null): Boolean {
+    // The newest message replaces the one showing rather than queueing behind it: a run of
+    // swipes otherwise left the bar naming a card several swipes back, and the Undo for the
+    // card just swiped seconds away.
+    currentSnackbarData?.dismiss()
+    return showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short) ==
         SnackbarResult.ActionPerformed
+}
 
 /**
  * The dense "what is this character/word" row used by search results, the photo list and
@@ -242,3 +249,52 @@ fun ScriptFormsLine(
         }
     }
 }
+
+/**
+ * Asks for [permission], or — when Android will no longer show the dialog (denied twice, or
+ * "don't ask again") — opens the app's system settings, where it can still be granted.
+ * Without this the Allow button and the reminders switch silently did nothing after two
+ * denials. "Asked before" is remembered because a never-asked permission also reports no
+ * rationale.
+ */
+fun requestOrOpenSettings(
+    context: android.content.Context,
+    permission: String,
+    launch: (String) -> Unit,
+) {
+    val activity = context.findActivity()
+    val prefs = context.getSharedPreferences("permissions", android.content.Context.MODE_PRIVATE)
+    val askedBefore = prefs.getBoolean(permission, false)
+    val canAsk = activity == null || !askedBefore ||
+        androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+    if (canAsk) {
+        prefs.edit().putBoolean(permission, true).apply()
+        launch(permission)
+    } else {
+        context.startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Shown while the first launch copies the content pack into place. */
+@androidx.compose.runtime.Composable
+fun PackInstalling() {
+    val eth = EthanTheme.colors
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize().background(eth.paper1),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.material3.Text("Setting up the dictionary…", color = eth.textFaint, fontFamily = InstrumentSans)
+    }
+}
+

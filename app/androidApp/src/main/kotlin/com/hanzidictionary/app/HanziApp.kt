@@ -12,6 +12,7 @@ import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.PhotoScanner
 import com.hanzidictionary.core.StudyRepository
 import com.hanzidictionary.core.UserRepository
+import com.hanzidictionary.core.migrateWordIds
 import org.json.JSONObject
 
 class HanziApp : Application() {
@@ -23,7 +24,19 @@ class HanziApp : Application() {
         if (settings.nudgeEnabled) NudgeScheduler.sync(this, enabled = true)
     }
 
-    val repository: HanziRepository by lazy { PackManager.openRepository(this) }
+    // Opening the pack also carries user.db over to its word ids (see migrateWordIds): this is
+    // the first moment both are available, and it has to happen before anything reads lists.
+    val repository: HanziRepository by lazy {
+        PackManager.openRepository(this).also {
+            migrateWordIds(it, studyRepository)
+            packOpened = true
+        }
+    }
+
+    /** True once [repository] is open, so the UI can tell whether reaching for it would block. */
+    @Volatile
+    var packOpened: Boolean = false
+        private set
 
     /**
      * The flashcard the Study tab is showing, held for the life of the *process*: the deck is
@@ -36,9 +49,17 @@ class HanziApp : Application() {
     var practiceCardPin: CardPin? = null
 
     /** When the app last went to the background, so a return can tell "I'm still doing this"
-     * from "I'm doing something else now" (see `isStaleSession`). Process-scoped like the
-     * pin, and for the same reason: a cold start already has nothing to restore. */
-    var lastActiveAt: Long? = null
+     * from "I'm doing something else now" (see `isStaleSession`). Persisted, not only held in
+     * the process: after a long absence the process is usually gone, and Android still restores
+     * the activity's saved state (tab, query) — so a process-only value read as "never left"
+     * and the stale reset never fired on exactly the return it was for. */
+    var lastActiveAt: Long?
+        get() = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getLong(KEY_LAST_ACTIVE, -1L).takeIf { it >= 0 }
+        set(value) {
+            getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().apply {
+                if (value == null) remove(KEY_LAST_ACTIVE) else putLong(KEY_LAST_ACTIVE, value)
+            }.apply()
+        }
 
     /** True while an activity of the app is started; the reminder hides itself while it is. */
     @Volatile
@@ -73,6 +94,11 @@ class HanziApp : Application() {
 
     /** Photo-library scanner bound to MediaStore + ML Kit. Built on demand (only after
      * the user grants photo permission and opens the photos screen). */
+    /** One photo scan at a time. Leaving the Dictionary tab cancels the screen's effect but
+     * not the blocking OCR under it, so returning used to start a second full pass over the
+     * same photos alongside the first. */
+    val scanLock = kotlinx.coroutines.sync.Mutex()
+
     fun createPhotoScanner(): PhotoScanner =
         PhotoScanner(
             source = MediaStorePhotoSource(this),
@@ -96,5 +122,10 @@ class HanziApp : Application() {
                 put(key.toInt(), List(arr.length()) { arr.getString(it) })
             }
         }
+    }
+
+    private companion object {
+        const val SESSION_PREFS = "session"
+        const val KEY_LAST_ACTIVE = "last_active_at"
     }
 }

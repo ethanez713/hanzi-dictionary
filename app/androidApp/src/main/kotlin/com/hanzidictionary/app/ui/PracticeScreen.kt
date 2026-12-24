@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -91,6 +92,7 @@ fun PracticeScreen(
     onEditList: (Long) -> Unit = {},
     onAddNewWords: (Int?) -> Unit = {},
     onFinalCheck: () -> Unit = {},
+    onChooseDeck: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as HanziApp
@@ -113,7 +115,10 @@ fun PracticeScreen(
     // Cleared by a tap, or by the next deal (the note is pinned to [ShownMilestone.dealt]).
     var banner by remember { mutableStateOf<ShownMilestone?>(null) }
 
-    LaunchedEffect(source, resumeToken) {
+    // "Keep going" after a finished session deals a fresh deck from the same source.
+    var reloadDeck by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(source, resumeToken, reloadDeck) {
         loaded = false
         val (entries, found) = withContext(Dispatchers.IO) {
             val candidates = resolveCandidates(app, repository, hskLevels, source)
@@ -149,6 +154,9 @@ fun PracticeScreen(
 
     val current = state.current
     LaunchedEffect(current?.item) {
+        // Cleared first: a card that opens already revealed (a widget or reminder pin) used to
+        // show the previous card's pinyin and words under the new glyph until this landed.
+        back = null
         back = current?.let { entry ->
             withContext(Dispatchers.IO) { loadBack(repository, entry.item) }
         }
@@ -207,14 +215,10 @@ fun PracticeScreen(
         val entry = state.current ?: return
         val label = summaries[entry.item.itemId]?.text ?: entry.item.itemId
         scope.launch {
-            withContext(Dispatchers.IO) {
-                app.userRepository.setKnown(entry.item.itemId, true, entry.item.kind)
-            }
+            val undo = withContext(Dispatchers.IO) { app.studyRepository.archive(entry.item) }
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack("Archived $label — out of practice everywhere", action = "Undo")) {
-                withContext(Dispatchers.IO) {
-                    app.userRepository.setKnown(entry.item.itemId, false, entry.item.kind)
-                }
+                withContext(Dispatchers.IO) { app.studyRepository.undoArchive(undo) }
                 PracticeWidgetUpdater.refresh(context)
             }
         }
@@ -253,6 +257,9 @@ fun PracticeScreen(
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(eth.surfaceAccentSoft)
                                 .border(1.dp, eth.orange200, RoundedCornerShape(50.dp))
+                                // The caret promised a picker and there was none: decks are
+                                // chosen in Library, so that is where the chip goes.
+                                .clickable(onClickLabel = "Choose a deck", onClick = onChooseDeck)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
@@ -318,6 +325,9 @@ fun PracticeScreen(
                             Text("Loading…", color = eth.textFaint, fontFamily = InstrumentSans)
                         }
                     }
+                    // A deck that had cards and has been worked through is a finished session,
+                    // not an empty list — say so, and offer the next round.
+                    entry == null && state.deck.isNotEmpty() -> SessionDone(eth) { reloadDeck++ }
                     entry == null -> EmptyDeck(source, eth)
                     else -> {
                         val summary = summaries[entry.item.itemId]
@@ -584,6 +594,22 @@ private fun GradeGutter(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SessionDone(eth: EthanColors, onKeepGoing: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Done for now — that's every card this session dealt.",
+            textAlign = TextAlign.Center, color = eth.textMuted, fontFamily = InstrumentSans, fontSize = 14.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onKeepGoing) { Text("Keep going", fontFamily = InstrumentSans) }
     }
 }
 
