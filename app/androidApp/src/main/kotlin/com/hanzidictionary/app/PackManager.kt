@@ -7,6 +7,7 @@ import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.db.HanziDatabase
+import com.hanzidictionary.core.isPackFileWhole
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import java.io.File
 
@@ -65,7 +66,7 @@ object PackManager {
     private fun ensureInstalled(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val installed = prefs.getInt(KEY_INSTALLED_VERSION, -1)
-        // Both files, at their full size: a pref saying "installed" beside a truncated or
+        // Both files, whole: a pref saying "installed" beside a truncated or
         // empty file (power lost just after a copy) opened as an empty dictionary for good.
         if (installed == BUNDLED_PACK_VERSION && isIntact(context, CORE_DB) && isIntact(context, IDS_DB)) return
 
@@ -78,13 +79,12 @@ object PackManager {
         val file = context.getDatabasePath(name)
         if (!file.exists()) return false
         // The assets are stored uncompressed, so their length is known without reading them.
-        // If that ever stops being true, fall back to "present and non-empty".
-        val expected = try {
+        val bundled = try {
             context.assets.openFd(name).use { it.length }
         } catch (e: Exception) {
-            -1L
+            null
         }
-        return if (expected >= 0) file.length() == expected else file.length() > 0
+        return isPackFileWhole(file.length(), bundled)
     }
 
     private fun copyAsset(context: Context, name: String) {
