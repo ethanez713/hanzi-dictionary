@@ -180,4 +180,17 @@ class PhotoScannerTest {
         assertEquals(listOf("p2", "p3"), retry.asked, "p1 is not read again")
         assertEquals(3000, user.lastScanTimestamp())
     }
+
+    /** MediaStore dates photos to the second, so a burst shares one timestamp. */
+    @Test
+    fun aScanThatStopsInsideABurstComesBackForAllOfIt() {
+        val source = FakePhotoSource(listOf(PhotoRef("p1", 1000), PhotoRef("p2", 1000), PhotoRef("p3", 2000)))
+        val stopped = PhotoScanner(source, FlakyRecognizer(mapOf("p1" to "请", "p2" to null)), user).scanNewPhotos()
+        assertEquals(0, stopped.photosScanned)
+        assertEquals(emptyList(), user.recentPhotoFinds(), "a half-read burst is recorded once, when it is finished")
+
+        val retry = PhotoScanner(source, FakeRecognizer(mapOf("p1" to "请", "p2" to "好", "p3" to "谢")), user).scanNewPhotos()
+        assertEquals(listOf("请", "好", "谢"), retry.finds.map { it.char })
+        assertEquals(2000, user.lastScanTimestamp())
+    }
 }

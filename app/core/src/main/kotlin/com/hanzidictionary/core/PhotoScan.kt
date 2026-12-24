@@ -42,7 +42,7 @@ class PhotoScanner(
 ) {
     /**
      * Scan photos newer than the stored watermark (bounded to the most recent [maxPhotos]),
-     * oldest-new first, saving the watermark after every photo, so an interrupted scan
+     * oldest-new first, saving the watermark as it goes, so an interrupted scan
      * (a tab switch, a kill, OCR not ready) resumes where it stopped instead of re-reading
      * and re-recording what it already has. Idempotent: with no new photos it does nothing.
      *
@@ -64,16 +64,18 @@ class PhotoScanner(
         // Report the batch size up front so a progress bar can go determinate immediately,
         // then tick after each photo's OCR. On a normal open toScan is tiny (or empty).
         onProgress(0, toScan.size)
-        for ((index, photo) in toScan.withIndex()) {
-            val text = recognizer.recognize(photo) ?: break
-            for (ch in extractHanzi(text)) {
-                val gid = glyphIdOfChar(ch)
-                user.recordPhotoFind(gid, photo.id, photo.timestampMillis)
-                finds += PhotoFind(gid, ch, photo.id, photo.timestampMillis)
+        // Photo dates are whole seconds, so a burst shares one, and the watermark can only sit
+        // before or after all of it: a burst is recorded whole or left for the next scan.
+        for ((timestamp, burst) in toScan.groupBy { it.timestampMillis }) {
+            val burstFinds = burst.flatMapIndexed { i, photo ->
+                val text = recognizer.recognize(photo) ?: return ScanResult(scanned, finds)
+                onProgress(scanned + i + 1, toScan.size)
+                extractHanzi(text).map { PhotoFind(glyphIdOfChar(it), it, photo.id, timestamp) }
             }
-            user.setLastScanTimestamp(photo.timestampMillis)
-            scanned = index + 1
-            onProgress(scanned, toScan.size)
+            for (find in burstFinds) user.recordPhotoFind(find.glyphId, find.photoId, timestamp)
+            user.setLastScanTimestamp(timestamp)
+            finds += burstFinds
+            scanned += burst.size
         }
         return ScanResult(photosScanned = scanned, finds = finds)
     }
