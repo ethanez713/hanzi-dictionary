@@ -38,6 +38,43 @@ data class PracticeState(
         val newIndex = if (index >= newDeck.size) 0 else index
         return copy(deck = newDeck, index = newIndex, revealed = false, dealt = dealt + 1)
     }
+
+    /** What to hold on to so a rebuilt deck reopens here; null once the deck is spent. */
+    val pin: CardPin? get() = current?.let { CardPin(it.item.itemId, revealed) }
+
+    /** An archive undone: [entry] is on screen again, turned the way it was. */
+    fun restored(entry: DeckEntry, revealed: Boolean): PracticeState {
+        val before = deck.take(index).filterNot { it.item == entry.item }
+        val after = deck.drop(index).filterNot { it.item == entry.item }
+        return copy(deck = before + entry + after, index = before.size, revealed = revealed, dealt = dealt + 1)
+    }
+
+    /**
+     * This session carried onto a re-read deck: cards no longer in [fresh] are gone, the rest
+     * keep the order the session put them in (a skipped card stays at the back), cards newly
+     * owed come up next and practice-ahead top-ups go last. The card on screen stays there.
+     *
+     * A [pin] on some other card is an arriving errand and none at all is a reset; both open
+     * [fresh] from scratch.
+     */
+    fun refreshed(fresh: List<DeckEntry>, pin: CardPin?): PracticeState {
+        val onScreen = current?.item?.itemId
+        if (onScreen == null || pin?.itemId != onScreen) return deckOpenedAt(fresh, pin).copy(dealt = dealt + 1)
+
+        val freshById = fresh.associateBy { it.item.itemId }
+        fun kept(entries: List<DeckEntry>) = entries.mapNotNull { freshById[it.item.itemId] }
+        val inSession = deck.mapTo(HashSet()) { it.item.itemId }
+        val (topUps, owed) = fresh.filterNot { it.item.itemId in inSession }.partition { it.bucket == DeckBucket.AHEAD }
+
+        val before = kept(deck.take(index))
+        val card = freshById[onScreen]
+        val merged = before + listOfNotNull(card) + owed + kept(deck.drop(index + 1)) + topUps
+        return if (card != null) {
+            copy(deck = merged, index = before.size, revealed = pin.revealed)
+        } else {
+            copy(deck = merged, index = if (before.size < merged.size) before.size else 0, revealed = false, dealt = dealt + 1)
+        }
+    }
 }
 
 /**
@@ -45,6 +82,9 @@ data class PracticeState(
  * after the deck behind it is rebuilt. See [deckOpenedAt].
  */
 data class CardPin(val itemId: String, val revealed: Boolean)
+
+/** The widget or the reminder graded [gradedId]. Reopening on that card would deal it again. */
+fun pinAfterGradeElsewhere(pin: CardPin?, gradedId: String): CardPin? = pin?.takeUnless { it.itemId == gradedId }
 
 /**
  * A deck opened at [pin]'s card rather than at the top.

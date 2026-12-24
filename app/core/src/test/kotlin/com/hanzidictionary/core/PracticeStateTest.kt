@@ -107,4 +107,85 @@ class PracticeStateTest {
         assertEquals("a", state.current?.item?.itemId)
         assertTrue(state.revealed)
     }
+
+    private fun owed(id: String) = entry(id).copy(bucket = DeckBucket.DUE)
+    private fun ahead(id: String) = entry(id).copy(bucket = DeckBucket.AHEAD)
+
+    @Test
+    fun aRefreshKeepsTheSessionsOrderAndTheCardOnScreen() {
+        // a was skipped to the back; coming back to the app must not deal it first again.
+        val session = PracticeState(listOf(entry("a"), entry("b"), entry("c")), revealed = false).advance(requeue = true)
+        val next = session.reveal().refreshed(listOf(entry("c"), entry("a"), entry("b")), CardPin("b", revealed = true))
+        assertEquals(listOf("b", "c", "a"), ids(next))
+        assertEquals("b", next.current?.item?.itemId)
+        assertTrue(next.revealed)
+        assertEquals(session.dealt, next.dealt, "the same card is not dealt again, so its scroll and note stay")
+    }
+
+    @Test
+    fun aRefreshPutsNewlyOwedCardsNextAndTopUpsLast() {
+        val session = PracticeState(listOf(entry("a"), entry("b")))
+        val next = session.refreshed(listOf(ahead("x"), owed("y"), entry("a"), entry("b")), CardPin("a", revealed = false))
+        assertEquals(listOf("a", "y", "b", "x"), ids(next))
+    }
+
+    @Test
+    fun aRefreshTakesTheNewScheduleOfACardItKeeps() {
+        val next = PracticeState(listOf(entry("a"))).refreshed(listOf(owed("a")), CardPin("a", revealed = false))
+        assertEquals(DeckBucket.DUE, next.current?.bucket)
+    }
+
+    @Test
+    fun aRefreshThatLostTheCardOnScreenDealsTheNextOneFaceDown() {
+        val session = PracticeState(listOf(entry("a"), entry("b"), entry("c")), index = 1, revealed = true)
+        val next = session.refreshed(listOf(entry("c"), entry("a")), CardPin("b", revealed = true))
+        assertEquals("c", next.current?.item?.itemId)
+        assertFalse(next.revealed)
+        assertEquals(1, next.dealt)
+    }
+
+    @Test
+    fun aPinOnAnotherCardOrNoneOpensTheDeckAfresh() {
+        val session = PracticeState(listOf(entry("a"), entry("b")), dealt = 4)
+        val fresh = listOf(entry("b"), entry("a"), entry("w"))
+        val widgetTap = session.refreshed(fresh, CardPin("w", revealed = true))
+        assertEquals("w", widgetTap.current?.item?.itemId)
+        assertTrue(widgetTap.revealed)
+        assertTrue(widgetTap.dealt > session.dealt, "a different card is a new deal")
+        assertEquals("b", session.refreshed(fresh, pin = null).current?.item?.itemId)
+    }
+
+    @Test
+    fun thePinFollowsTheCardAndGoesWithTheLastOne() {
+        val last = PracticeState(listOf(entry("a")), revealed = true)
+        assertEquals(CardPin("a", revealed = true), last.pin)
+        assertNull(last.advance(requeue = false).pin, "a graded last card must not be dealt again face-up")
+    }
+
+    @Test
+    fun aGradeElsewhereDropsOnlyItsOwnPin() {
+        val pin = CardPin("a", revealed = true)
+        assertNull(pinAfterGradeElsewhere(pin, "a"))
+        assertEquals(pin, pinAfterGradeElsewhere(pin, "b"))
+    }
+
+    @Test
+    fun undoingAnArchivePutsTheCardBackOnScreenAsItWas() {
+        val before = PracticeState(listOf(entry("a"), entry("b"), entry("c")), index = 1, revealed = true)
+        val restored = before.advance(requeue = false).restored(entry("b"), revealed = true)
+        assertEquals(listOf("a", "b", "c"), ids(restored))
+        assertEquals("b", restored.current?.item?.itemId)
+        assertTrue(restored.revealed)
+        assertEquals(2, restored.dealt)
+    }
+
+    @Test
+    fun restoringTheOnlyCardOrOneARefreshBroughtBackNeverDuplicatesIt() {
+        val only = PracticeState(listOf(entry("a"))).advance(requeue = false).restored(entry("a"), revealed = false)
+        assertEquals(listOf("a"), ids(only))
+        val again = PracticeState(listOf(entry("b"), entry("a")), index = 1).restored(entry("b"), revealed = false)
+        assertEquals("b", again.current?.item?.itemId)
+        assertEquals(setOf("a", "b"), ids(again).toSet())
+        assertEquals(2, again.deck.size)
+    }
 }
