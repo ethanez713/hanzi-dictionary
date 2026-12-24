@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,9 @@ import com.hanzidictionary.core.familyRoleOf
 import com.hanzidictionary.core.soundRange
 import com.hanzidictionary.core.visibleMembers
 import com.hanzidictionary.core.HanziRepository
+import com.hanzidictionary.core.LookupEntry
+import com.hanzidictionary.core.decodeTrail
+import com.hanzidictionary.core.encodeTrail
 import com.hanzidictionary.core.SentenceExample
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.UserRepository
@@ -87,21 +91,6 @@ import kotlinx.coroutines.withContext
 private val pageCache = object : LinkedHashMap<String, Any?>(16, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any?>?) = size > 12
 }
-
-/** One level in the lookup sheet's trail. Exactly one of glyphId / wordId / componentId is
- * non-null. [componentId] is the bare component character (青, 女), not a "U+" id.
- *
- * A component level can say which of the part's jobs it was opened for ([role]) and from
- * which character ([fromGlyphId]): the family page leads with that job and marks that
- * character in it. Both are null for a component reached with no job in mind. */
-data class LookupEntry(
-    val glyphId: String? = null,
-    val wordId: String? = null,
-    val componentId: String? = null,
-    val displayText: String = glyphId ?: wordId ?: componentId ?: "…",
-    val role: ComponentRole? = null,
-    val fromGlyphId: String? = null,
-)
 
 /** Sheet state held per-tab: the trail plus the suspended card's display text.
  * Empty trail means no sheet. [suspendedCardText] is what the return chip labels. */
@@ -121,6 +110,18 @@ class LookupStack {
     fun dismiss() { trail = emptyList() }
 
     fun popTo(index: Int) { trail = trail.take(index + 1) }
+
+    companion object {
+        val Saver = Saver<LookupStack, ArrayList<String?>>(
+            save = { ArrayList(listOf(it.suspendedCardText) + encodeTrail(it.trail)) },
+            restore = { saved ->
+                LookupStack().apply {
+                    suspendedCardText = saved.firstOrNull()
+                    trail = decodeTrail(saved.drop(1))
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -401,10 +402,13 @@ private fun SheetContent(
     actions: SheetActions,
 ) {
     val onLookup = { e: LookupEntry -> stack.push(e) }
+    val glyphId = entry.glyphId
+    val wordId = entry.wordId
+    val componentId = entry.componentId
 
-    if (entry.glyphId != null) {
+    if (glyphId != null) {
         CharacterSheetContent(
-            glyphId = entry.glyphId,
+            glyphId = glyphId,
             stack = stack,
             repository = repository,
             userRepository = userRepository,
@@ -413,18 +417,18 @@ private fun SheetContent(
             onLookup = onLookup,
             actions = actions,
         )
-    } else if (entry.wordId != null) {
+    } else if (wordId != null) {
         WordSheetContent(
-            wordId = entry.wordId,
+            wordId = wordId,
             repository = repository,
             tts = tts,
             eth = eth,
             onLookup = onLookup,
             actions = actions,
         )
-    } else if (entry.componentId != null) {
+    } else if (componentId != null) {
         ComponentSheetContent(
-            componentId = entry.componentId,
+            componentId = componentId,
             role = entry.role,
             fromGlyphId = entry.fromGlyphId,
             repository = repository,

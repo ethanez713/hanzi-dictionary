@@ -58,6 +58,7 @@ import com.hanzidictionary.core.DeckBucket
 import com.hanzidictionary.core.DeckEntry
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.HanziRepository
+import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.ItemSummary
 import com.hanzidictionary.core.Milestone
 import com.hanzidictionary.core.PracticeState

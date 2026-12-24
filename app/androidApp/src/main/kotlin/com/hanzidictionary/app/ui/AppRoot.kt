@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -28,8 +29,11 @@ import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.CardPin
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.HanziRepository
+import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.UserRepository
+import com.hanzidictionary.core.decodeDeckSource
+import com.hanzidictionary.core.encoded
 import com.hanzidictionary.core.hanziRun
 import com.hanzidictionary.core.glyphIdOfChar
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +70,32 @@ private sealed interface AppOverlay {
     data object FinalCheck : AppOverlay
 }
 
+private val DeckSourceSaver = Saver<DeckSource?, String>(save = { it?.encoded() }, restore = { decodeDeckSource(it) })
+
+private val AppOverlaySaver = Saver<AppOverlay?, String>(
+    save = { overlay ->
+        when (overlay) {
+            null -> null
+            AppOverlay.Settings -> "settings"
+            AppOverlay.Archive -> "archive"
+            AppOverlay.FinalCheck -> "final"
+            is AppOverlay.ListEdit -> "list:${overlay.listId}"
+            is AppOverlay.Triage -> "triage:${overlay.batch ?: ""}"
+        }
+    },
+    restore = { saved ->
+        val value = saved.substringAfter(':', "")
+        when (saved.substringBefore(':')) {
+            "settings" -> AppOverlay.Settings
+            "archive" -> AppOverlay.Archive
+            "final" -> AppOverlay.FinalCheck
+            "list" -> value.toLongOrNull()?.let { AppOverlay.ListEdit(it) }
+            "triage" -> AppOverlay.Triage(value.toIntOrNull())
+            else -> null
+        }
+    },
+)
+
 @Composable
 fun AppRoot(
     repository: HanziRepository,
@@ -91,7 +121,7 @@ fun AppRoot(
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     // Initial deck source for Study tab (set by widget deep link)
-    var studySource by remember { mutableStateOf<DeckSource?>(null) }
+    var studySource by rememberSaveable(stateSaver = DeckSourceSaver) { mutableStateOf<DeckSource?>(null) }
 
     // Bumped whenever a widget tap re-pins the study card. PracticeScreen keys its deck
     // (re)load on this so it repositions to the pinned card even when the deck *source* is
@@ -104,11 +134,11 @@ fun AppRoot(
 
     // Per-tab lookup stacks: incidental lookups open a sheet over the current tab
     val tabStates = rememberSaveableStateHolder()
-    val studyLookupStack = remember { LookupStack() }
-    val dictLookupStack = remember { LookupStack() }
+    val studyLookupStack = rememberSaveable(saver = LookupStack.Saver) { LookupStack() }
+    val dictLookupStack = rememberSaveable(saver = LookupStack.Saver) { LookupStack() }
 
     // Full-screen surfaces (Settings, Archive, list editor) layered above the tabs.
-    var overlay by remember { mutableStateOf<AppOverlay?>(null) }
+    var overlay by rememberSaveable(stateSaver = AppOverlaySaver) { mutableStateOf<AppOverlay?>(null) }
 
     // Load the active deck source on first open
     LaunchedEffect(Unit) {

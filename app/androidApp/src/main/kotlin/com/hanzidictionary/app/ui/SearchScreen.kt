@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.HanziRepository
+import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.PhotoSort
 import com.hanzidictionary.core.SearchResult
 import com.hanzidictionary.core.sortFinds

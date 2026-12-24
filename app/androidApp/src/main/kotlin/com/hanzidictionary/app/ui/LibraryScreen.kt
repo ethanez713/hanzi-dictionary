@@ -54,6 +54,7 @@ import com.hanzidictionary.app.widget.PracticeWidgetUpdater
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.FinalCheckStatus
 import com.hanzidictionary.core.HanziRepository
+import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.ListStats
 import com.hanzidictionary.core.StreakState
 import com.hanzidictionary.core.StudyList
