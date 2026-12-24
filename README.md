@@ -98,8 +98,9 @@ flowchart LR
 - **Facts merge; opinions stay attributed.** Structural fields are merged by source
   priority. Etymologies and component roles are stored as claims from the source that
   made them, so disagreements stay visible.
-- **Licenses are enforced by the build.** GPL data ships in its own database file, and QA
-  fails a pack that contains a source not cleared for redistribution.
+- **Licenses are checked by the build.** Every source carries its license into the pack, and
+  packaging refuses to write the open dataset if one of them is not cleared for
+  redistribution.
 - **No dependencies.** The pipeline is Python standard library only.
 
 The stages, schema and design decisions are in [docs/PIPELINE.md](docs/PIPELINE.md).
@@ -117,7 +118,7 @@ python3 -m pipeline.qa
 python3 -m pipeline.package
 ```
 
-`fetch_all` downloads the sources in `FETCHERS`. CC-CEDICT is separate because `build()` reads it and `fetch_all` does not fetch it. `pipeline.package` writes `core.db`, `ids.db`, `hsk-levels.json`, and `hanzi-dataset.jsonl` under `data/build/`.
+`fetch_all` downloads the sources in `FETCHERS`. CC-CEDICT is separate because `build()` reads it and `fetch_all` does not fetch it. `pipeline.package` refuses a broken build, and writes `core.db`, `ids.db`, `hsk-levels.json` and `hanzi-dataset.jsonl` under `data/build/`.
 
 The Android app needs JDK 17 and an Android SDK (`ANDROID_HOME`). `:core` is pure Kotlin. `:androidApp` is the Compose UI. From the repo root, after the pack exists:
 
@@ -153,7 +154,7 @@ Two sources are personal-build only and must not ship in a pack you distribute:
 - **TED2020** (OPUS en-zh_cn), CC BY-NC-ND 4.0. `fetchers/fetch_opus.py` is not in `fetch_all`. `build()` adds its sentences only when the snapshot is present, to fill words the Tatoeba export does not cover. A checkout without that snapshot builds a Tatoeba-only sentence table.
 - **Dong Chinese lexicon** (`peterolson/chinese-lexicon`). `fetchers/fetch_dong_chinese.py` records the license as unconfirmed for publication and is not in `fetch_all`. When the snapshot is present, `build()` uses it as the component-function override for the characters it covers. Without the snapshot, those rows stay on the detector.
 
-`qa.py` fails a build whose `source` table contains `NC`, `PRIVATE`, or `UNCONFIRMED`, which is the gate those two licenses trip. Leave the snapshots out of any pack you redistribute.
+Both licenses carry a marker (`NC`, `PRIVATE` or `UNCONFIRMED`) that `qa.py` looks for. When it finds one, `pipeline.qa` reports a personal build and exits non-zero, and `pipeline.package` still writes the app's packs but not `hanzi-dataset.jsonl`. Leave the snapshots out of any pack you redistribute.
 
 `ids.db` is the cjkvi-ids decompositions (GPL-2.0) and nothing else. `core.db` is the remaining tables, including the computed phonetic layer. The JSONL export repeats a source name and license on each contributed field.
 

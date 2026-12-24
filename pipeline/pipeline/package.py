@@ -1,12 +1,11 @@
 """Split the unified build into core.db (BY-SA-side sources + computed layer) and
 ids.db (cjkvi-ids-derived decompositions, GPL) per spec §15 — keeping license layers
-separate in the shipped pack exactly as they'd be in the published dump. The app
-opens core.db and ATTACHes ids.db at runtime for cross-database queries; they are
-not meant to be merged back into one file.
+separate in the shipped pack exactly as they'd be in the published dump. The app opens
+each file with its own driver and never merges or ATTACHes them.
 
 Also builds an FTS5 index in core.db over char + all pinyin readings (spec §9's
-"SQLite+FTS5" stack / search-ranking design), and exports an open JSONL dump with
-per-record attribution for the published dataset repo (spec §8.7).
+"SQLite+FTS5" stack / search-ranking design), and, when every source is cleared for
+redistribution, exports an open JSONL dump with attribution (spec §8.7).
 """
 from __future__ import annotations
 
@@ -14,6 +13,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from pipeline import qa
 from pipeline.build import BUILD_DIR
 
 SOURCE_DB = BUILD_DIR / "hanzi.db"
@@ -175,10 +175,22 @@ def package() -> None:
     if not SOURCE_DB.exists():
         raise FileNotFoundError(f"no build found at {SOURCE_DB}; run pipeline.build first")
     src = sqlite3.connect(SOURCE_DB)
+    broken = qa.check_not_empty(src) + qa.check_referential_integrity(src)
+    if broken:
+        raise SystemExit("refusing to package a broken build:\n  " + "\n  ".join(broken))
+    for output in (IDS_DB, CORE_DB, JSONL_DUMP, HSK_LEVELS):
+        output.unlink(missing_ok=True)
+
     build_ids_db(src)
     build_core_db(src)
-    export_jsonl(src)
     export_hsk_levels(src)
+    not_redistributable = qa.check_license_lint(src)
+    if not_redistributable:
+        print("personal build, no hanzi-dataset.jsonl written:")
+        for reason in not_redistributable:
+            print(f"  {reason}")
+    else:
+        export_jsonl(src)
     src.close()
 
 

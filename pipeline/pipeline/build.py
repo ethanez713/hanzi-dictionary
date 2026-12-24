@@ -429,6 +429,12 @@ def build() -> Path:
     snapshot_paths = {name: latest_snapshot(name) for name in SOURCES}
     manifests = load_manifests(snapshot_paths)
 
+    # Removed before the work starts: a build that gets killed must leave nothing for
+    # `package` to ship, neither the previous database nor a half-filled one.
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    db_path = BUILD_DIR / "hanzi.db"
+    db_path.unlink(missing_ok=True)
+
     print("normalizing entities from raw sources...")
     entities = normalize.build_entities(snapshot_paths)
     print(f"  {len(entities)} distinct codepoints across all sources")
@@ -691,9 +697,8 @@ def build() -> Path:
             confusable_seen.add((lo, hi))
             confusable_rows.append(row)  # type: ignore[arg-type]
 
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    db_path = BUILD_DIR / "hanzi.db"
-    conn = load.init_db(db_path)
+    partial_path = db_path.with_suffix(".db.partial")
+    conn = load.init_db(partial_path)
     load.load_sources(conn, manifests)
     load.load_glyphs(conn, glyph_rows)
     load.load_readings(conn, reading_rows)
@@ -709,6 +714,7 @@ def build() -> Path:
     load.load_sentences(conn, sentence_rows)
     conn.commit()
     conn.close()
+    partial_path.replace(db_path)
 
     print(f"built {db_path}")
     print(f"  glyphs={len(glyph_rows)} ({sum(1 for r in glyph_rows if r[7])} with CC-CEDICT senses) readings={len(reading_rows)} decompositions={len(decomposition_rows)}")

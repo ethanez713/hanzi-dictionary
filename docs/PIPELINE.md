@@ -165,4 +165,4 @@ Fetch, parse, merge, QA, and packaging import only the Python 3.12 standard libr
 
 ### QA fails closed on integrity and license
 
-`qa.py` exits non-zero when a referenced row is missing or a source license contains `NC`, `PRIVATE`, or `UNCONFIRMED` (`BLOCKED_LICENSE_MARKERS`). The IDS parse rate and the diff against `build_stats.json` are printed and do not fail the run, so a shift in coverage of rare characters is left for a person to read. A green QA run is not a full review of the glosses.
+`qa.py` exits non-zero when a table is empty, a referenced row is missing, or a source license contains `NC`, `PRIVATE`, or `UNCONFIRMED` (`BLOCKED_LICENSE_MARKERS`). `package.py` applies the same checks itself: it stops on a broken build, and on a restricted license it writes the app's packs but not the open JSONL dump. The IDS parse rate and the diff against `build_stats.json` are printed and do not fail the run, so a shift in coverage of rare characters is left for a person to read. A green QA run is not a full review of the glosses.
