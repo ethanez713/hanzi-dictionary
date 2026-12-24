@@ -80,17 +80,20 @@ class PhotoScanner(
     }
 }
 
-/** Distinct CJK unified ideographs in [text], preserving first-seen order. Iterates by
- * code point so supplementary-plane (Extension B+) characters are handled correctly. */
-fun extractHanzi(text: String): List<String> {
-    val seen = LinkedHashSet<String>()
+/** Distinct CJK unified ideographs in [text], in first-seen order. */
+fun extractHanzi(text: String): List<String> = hanziRun(text).distinct()
+
+/** Every CJK unified ideograph in [text] in order, repeats kept: 谢谢 is a word, not a 谢.
+ * Iterates by code point so supplementary-plane (Extension B+) characters stay whole. */
+fun hanziRun(text: String): List<String> {
+    val out = mutableListOf<String>()
     var i = 0
     while (i < text.length) {
         val cp = text.codePointAt(i)
         i += Character.charCount(cp)
-        if (isCjkIdeograph(cp)) seen.add(String(Character.toChars(cp)))
+        if (isCjkIdeograph(cp)) out.add(String(Character.toChars(cp)))
     }
-    return seen.toList()
+    return out
 }
 
 private fun isCjkIdeograph(cp: Int): Boolean =

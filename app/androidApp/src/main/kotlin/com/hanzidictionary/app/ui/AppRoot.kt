@@ -29,7 +29,7 @@ import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.UserRepository
-import com.hanzidictionary.core.extractHanzi
+import com.hanzidictionary.core.hanziRun
 import com.hanzidictionary.core.glyphIdOfChar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -127,12 +127,12 @@ fun AppRoot(
     // Shared text intent → Dictionary tab with prefilled query or direct lookup
     LaunchedEffect(sharedText) {
         if (sharedText != null) {
-            val hanzi = extractHanzi(sharedText)
+            val hanzi = hanziRun(sharedText)
             when {
                 hanzi.size == 1 -> {
                     val gid = glyphIdOfChar(hanzi[0])
                     selectedTab = Tab.DICTIONARY
-                    dictLookupStack.push(LookupEntry(glyphId = gid, displayText = hanzi[0].toString()))
+                    dictLookupStack.push(LookupEntry(glyphId = gid, displayText = hanzi[0]))
                 }
                 hanzi.isNotEmpty() -> {
                     searchQuery = hanzi.joinToString("")

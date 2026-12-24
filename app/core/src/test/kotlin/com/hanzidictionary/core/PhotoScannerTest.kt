@@ -91,6 +91,12 @@ class PhotoScannerTest {
         assertEquals(listOf("𠀀", "好"), extractHanzi("𠀀한好"))
     }
 
+    @Test
+    fun hanziRunKeepsRepeats() {
+        assertEquals(listOf("天", "天", "向", "上"), hanziRun("天天向上!"))
+        assertEquals(listOf("𠀀", "𠀀"), hanziRun("𠀀, 𠀀"))
+    }
+
     private val qing get() = glyphIdOfChar("请")
     private fun scan(photos: List<PhotoRef>, texts: Map<String, String>, now: Long = System.currentTimeMillis()) =
         PhotoScanner(FakePhotoSource(photos), FakeRecognizer(texts), user).scanNewPhotos(now)

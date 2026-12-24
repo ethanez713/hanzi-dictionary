@@ -100,7 +100,7 @@ import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.WordHit
 import com.hanzidictionary.core.displayGloss
 import com.hanzidictionary.core.extractComposeParts
-import com.hanzidictionary.core.extractHanzi
+import com.hanzidictionary.core.hanziRun
 import com.hanzidictionary.core.filterScripts
 import com.hanzidictionary.core.isTraditionalOnly
 import kotlinx.coroutines.Dispatchers
@@ -144,8 +144,8 @@ fun SearchScreen(
     LaunchedEffect(windowFocused) {
         if (windowFocused && clipSuggestion == null && query.isBlank()) {
             val text = clipboard.getText()?.text ?: return@LaunchedEffect
-            val hanzi = extractHanzi(text)
-            if (hanzi.isNotEmpty()) clipSuggestion = hanzi.joinToString("").take(12)
+            val hanzi = hanziRun(text)
+            if (hanzi.isNotEmpty()) clipSuggestion = hanzi.take(12).joinToString("")
         }
     }
 
