@@ -1,5 +1,6 @@
 package com.hanzidictionary.app.ui
 
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -174,9 +175,7 @@ fun SearchScreen(
     // box is usable while OCR runs; null = still scanning. Re-entering with no new photos
     // costs one MediaStore metadata query and zero OCR.
     var photosGranted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, photoPermission) == PackageManager.PERMISSION_GRANTED,
-        )
+        mutableStateOf(hasPhotoPermission(context))
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         photosGranted = it
@@ -249,6 +248,8 @@ fun SearchScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) settleTriage()
+            // Permission granted in the system settings comes back with no callback of its own.
+            if (event == Lifecycle.Event.ON_START) photosGranted = hasPhotoPermission(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -708,6 +709,9 @@ fun SearchScreen(
         }
     }
 }
+
+private fun hasPhotoPermission(context: Context) =
+    ContextCompat.checkSelfPermission(context, photoPermission) == PackageManager.PERMISSION_GRANTED
 
 /** The screen's own horizontal padding. Named because the photo feed has to know how much
  * of the system's gesture strip this already clears (see [PhotoFeed]). */
