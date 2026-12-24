@@ -179,6 +179,7 @@ fun ListDetailScreen(
 
     fun remove(items: List<ItemSummary>) {
         if (items.isEmpty()) return
+        val filedAt = addedAt
         scope.launch {
             withContext(Dispatchers.IO) {
                 for (i in items) app.studyRepository.removeFromList(listId, i.item.itemId)
@@ -188,7 +189,9 @@ fun ListDetailScreen(
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack(describe("Removed", items), action = "Undo")) {
                 withContext(Dispatchers.IO) {
-                    for (i in items) app.studyRepository.addToList(listId, i.item)
+                    for (i in items) {
+                        app.studyRepository.addToList(listId, i.item, filedAt[i.item.itemId] ?: System.currentTimeMillis())
+                    }
                 }
                 refresh++
                 PracticeWidgetUpdater.refresh(context)
