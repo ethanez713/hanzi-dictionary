@@ -142,6 +142,9 @@ fun LookupSheet(
 
     val eth = EthanTheme.colors
     val snackbar = remember { SnackbarHostState() }
+    // Held by the sheet, not by the page: a tap on any chip replaces the page, and an Undo has
+    // to outlive that.
+    val actions = rememberSheetActions(snackbar)
     val pageStates = rememberSaveableStateHolder()
 
     // Back: pop one level, or dismiss if at depth 1
@@ -179,7 +182,7 @@ fun LookupSheet(
             val depth = stack.trail.lastIndex
             key(depth, entry) {
                 pageStates.SaveableStateProvider("$depth:$entry") {
-                    SheetContent(entry, stack, repository, userRepository, tts, eth, snackbar)
+                    SheetContent(entry, stack, repository, userRepository, tts, eth, actions)
                 }
             }
         }
@@ -395,10 +398,9 @@ private fun SheetContent(
     userRepository: UserRepository,
     tts: MandarinTts,
     eth: EthanColors,
-    snackbar: SnackbarHostState,
+    actions: SheetActions,
 ) {
     val onLookup = { e: LookupEntry -> stack.push(e) }
-    val actions = rememberSheetActions(snackbar)
 
     if (entry.glyphId != null) {
         CharacterSheetContent(
