@@ -20,6 +20,7 @@ import com.hanzidictionary.core.WidgetCardInfo
 import com.hanzidictionary.core.WidgetEvent
 import com.hanzidictionary.core.WidgetState
 import com.hanzidictionary.core.nextWidgetState
+import com.hanzidictionary.core.pinAfterGradeElsewhere
 import com.hanzidictionary.core.widgetView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +128,7 @@ class PracticeWidgetProvider : AppWidgetProvider() {
             // Not if it was archived since it was dealt: a grade would rebuild a schedule for
             // an archived item and overwrite the review row its archive memory is read from.
             app.studyRepository.grade(gradedCard.item, gradeRating, StudyRepository.ORIGIN_WIDGET)
+            app.practiceCardPin = pinAfterGradeElsewhere(app.practiceCardPin, gradedCard.item.itemId)
         }
 
         val activeId = app.studyRepository.activeListId()

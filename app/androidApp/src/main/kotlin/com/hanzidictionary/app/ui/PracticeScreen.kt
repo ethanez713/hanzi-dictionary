@@ -54,7 +54,6 @@ import com.hanzidictionary.app.AppSettings
 import com.hanzidictionary.app.HanziApp
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.app.widget.PracticeWidgetUpdater
-import com.hanzidictionary.core.CardPin
 import com.hanzidictionary.core.DeckBucket
 import com.hanzidictionary.core.DeckEntry
 import com.hanzidictionary.core.DeckSource
@@ -186,9 +185,8 @@ fun PracticeScreen(
             withContext(Dispatchers.IO) { loadBack(repository, entry.item) }
         }
     }
-    LaunchedEffect(current?.item?.itemId, state.revealed) {
-        val entry = current ?: return@LaunchedEffect
-        app.practiceCardPin = CardPin(entry.item.itemId, state.revealed)
+    LaunchedEffect(loaded, state.pin) {
+        if (loaded) app.practiceCardPin = state.pin
     }
 
     // How long this card sat face-down before the reveal tap. Recorded with the grade as

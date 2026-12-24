@@ -9,6 +9,7 @@ import com.hanzidictionary.app.widget.cardInfo
 import com.hanzidictionary.core.Rating
 import com.hanzidictionary.core.StudyRepository
 import com.hanzidictionary.core.nextNudgeSession
+import com.hanzidictionary.core.pinAfterGradeElsewhere
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,6 +84,7 @@ class NudgeReceiver : BroadcastReceiver() {
         // review row its archive memory is read from. Move on without grading.
         if (!app.userRepository.isKnown(card.item.itemId)) {
             app.studyRepository.grade(card.item, rating, StudyRepository.ORIGIN_NOTIFICATION)
+            app.practiceCardPin = pinAfterGradeElsewhere(app.practiceCardPin, card.item.itemId)
         }
         val next = nextNudgeSession(session, rating, nudgeDeck(app), { cardInfo(app, it) })
         // Nothing owed any more: the reminder is finished, not merely between cards.

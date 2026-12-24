@@ -54,6 +54,7 @@ class HanziApp : Application() {
      * Deliberately *not* persisted: a full app restart deals a fresh card, which is the one
      * moment where starting over is what you want.
      */
+    @Volatile
     var practiceCardPin: CardPin? = null
 
     /** When the app last went to the background, so a return can tell "I'm still doing this"
