@@ -109,6 +109,13 @@ class BuildEndToEndTest(unittest.TestCase):
         self.quietly(build.build)
         self.assertEqual({("de",), ("dì",)}, set(self.rows("hanzi.db", "SELECT value FROM reading WHERE glyph_id = 'U+5730'")))
 
+    def test_the_positional_id_map_ships_only_for_the_release_it_was_numbered_from(self):
+        self.quietly(build.build)
+        self.assertEqual([], self.rows("hanzi.db", "SELECT * FROM word_id_alias"))
+        with mock.patch.object(build, "POSITIONAL_ID_CEDICT", "v1"):
+            self.quietly(build.build)
+        self.assertEqual([("w000001",)], self.rows("hanzi.db", "SELECT old_id FROM word_id_alias"))
+
     def test_two_builds_of_the_same_snapshots_are_identical(self):
         dumps = []
         for _ in range(2):

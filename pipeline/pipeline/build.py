@@ -84,6 +84,11 @@ def dedupe_readings(e: GlyphEntity) -> list[tuple[str, str, int | None]]:
     return [(system, value, freq) for (system, value), freq in seen.items()]
 
 
+# The CC-CEDICT release behind every pack that used positional word ids. Numbered from any
+# other release, the alias map would point a user's saved words at different ones.
+POSITIONAL_ID_CEDICT = "2026-07-16"
+
+
 def stable_word_id(trad: str, simp: str, numbered: str, taken: set[str]) -> str:
     """A word id that names the *entry*, not its row number.
 
@@ -641,6 +646,8 @@ def build() -> Path:
     ]
 
     word_rows, word_char_rows, word_alias_rows = build_words(snapshot_paths, glyph_ids={f"U+{cp:04X}" for cp in selected})
+    if manifests["cedict"]["version"] != POSITIONAL_ID_CEDICT:
+        word_alias_rows = []
 
     # Example sentences (Tatoeba) — resolved on its own so the SOURCES list that drives
     # normalize stays character-data only; its manifest still joins the source table.

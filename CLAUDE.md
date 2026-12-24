@@ -56,7 +56,7 @@ fully replaces the old one.
   ids (as *this* build would have numbered them) to the new ones, and `migrateWordIds` rewrites
   user.db once on pack open. That map is only right for a user.db written against a pack from the
   same snapshots — so the first build with stable ids must use the snapshots the installed pack
-  came from; refresh CC-CEDICT only after that. Never hard-code a word id in a test.
+  came from (`POSITIONAL_ID_CEDICT`); refresh CC-CEDICT only after that. Never hard-code a word id in a test.
 - The FTS tables use `tokenize="unicode61 remove_diacritics 2"`: the default folding leaves the
   toned ü (ǖǘǚǜ) alone, and "nv"/"lv" then find nothing. `SearchTest` mirrors the definition.
 - Adding a **table/column to the pack** means editing **both** `pipeline/schema.sql` **and**
