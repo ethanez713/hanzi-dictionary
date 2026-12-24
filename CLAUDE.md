@@ -146,7 +146,8 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   `archiveAll` and undo with `undoArchive(s)` (they keep the schedule `setKnown` discards); add
   with `addToListIfAbsent` and offer no Undo when it added nothing. `setKnown(false)` is the
   deliberate Unarchive, which starts the item fresh.
-- **Study re-reads its deck** (bumps `studyResumeToken`; the pin keeps the card) on return to
+- **Study re-reads its deck** (bumps `studyResumeToken`; `PracticeState.refreshed` keeps the card
+  on screen and the session's order) on return to
   the foreground, when its lookup sheet closes, on the stale reset, and when any overlay closes
   — every overlay closes through `closeOverlay()` in `AppRoot`, which also refreshes Library.
 - **Widget and reminder grade taps carry the item they were drawn beside** (in the PendingIntent's
