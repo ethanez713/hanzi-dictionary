@@ -167,7 +167,7 @@ def _nested_components(arg_text: str) -> list[tuple[str, str]]:
     """Component parts inside an icon() components array — meaningComponent/soundComponent/
     iconComponent calls → (char, function)."""
     roles = {"meaningComponent": MEANING, "soundComponent": SOUND, "iconComponent": MEANING}
-    out: list[tuple[str, str]] = []
+    found: list[tuple[int, str, str]] = []
     for name, fn in roles.items():
         needle = name + "("
         i = 0
@@ -181,5 +181,5 @@ def _nested_components(arg_text: str) -> list[tuple[str, str]]:
             if 0 <= k and k < arg_text.find(")", j):
                 ch = arg_text[k + 1:k + 2]
                 if ch and ord(ch) > 0x2E80:  # a CJK-ish char, not punctuation
-                    out.append((ch, fn))
-    return out
+                    found.append((j, ch, fn))
+    return [(ch, fn) for _, ch, fn in sorted(found)]

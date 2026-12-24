@@ -106,7 +106,8 @@ def direct_component_ids(resolved: ResolvedDecomposition) -> list[str]:
 class VariantEdgeDraft:
     from_glyph: int   # traditional
     to_glyph: int      # simplified
-    mapping_type: str | None = None
+    mapping_type: str
+    source: str        # "unihan" where Unihan states the pair, "opencc" where only OpenCC does
 
 
 def resolve_variant_edges(entities: dict[int, GlyphEntity]) -> list[VariantEdgeDraft]:
@@ -114,6 +115,7 @@ def resolve_variant_edges(entities: dict[int, GlyphEntity]) -> list[VariantEdgeD
     cross-check; classify mapping_type (merger detection first, then the systematic
     substitution table, else the computable 'irregular (unclassified)' residual)."""
     pairs: set[tuple[int, int]] = set()
+    opencc_pairs: set[tuple[int, int]] = set()
     for cp, e in entities.items():
         # kSimplifiedVariant is attached to the *traditional* char, pointing at its simplified form(s)
         for simp_cp in e.simplified_variants:
@@ -122,11 +124,12 @@ def resolve_variant_edges(entities: dict[int, GlyphEntity]) -> list[VariantEdgeD
         for trad_cp in e.traditional_variants:
             pairs.add((trad_cp, cp))
         for trad_cp in e.opencc_traditional_of:  # e is simplified -> trad_cp is traditional
-            pairs.add((trad_cp, cp))
+            opencc_pairs.add((trad_cp, cp))
         for simp_cp in e.opencc_simplified_of:  # e is traditional -> simp_cp is simplified
-            pairs.add((cp, simp_cp))
+            opencc_pairs.add((cp, simp_cp))
 
-    pairs = {(t, s) for t, s in pairs if t != s}
+    in_unihan = frozenset(pairs)
+    pairs = {(t, s) for t, s in pairs | opencc_pairs if t != s}
 
     merger_targets: dict[int, int] = {}
     for _, simp_cp in pairs:
@@ -159,7 +162,8 @@ def resolve_variant_edges(entities: dict[int, GlyphEntity]) -> list[VariantEdgeD
                         mapping_type = "systematic"
                 if chr(trad_cp) in SYSTEMATIC_SUBSTITUTIONS and SYSTEMATIC_SUBSTITUTIONS[chr(trad_cp)] == chr(simp_cp):
                     mapping_type = "systematic"
-        drafts.append(VariantEdgeDraft(trad_cp, simp_cp, mapping_type))
+        source = "unihan" if (trad_cp, simp_cp) in in_unihan else "opencc"
+        drafts.append(VariantEdgeDraft(trad_cp, simp_cp, mapping_type, source))
 
     return drafts
 
@@ -193,7 +197,7 @@ def component_function_claim(e: GlyphEntity) -> dict | None:
     }
 
 
-# --- Wiktionary cross-check of makemeahanzi's editorial phonetic label (audit 2026-08) ---
+# --- Wiktionary cross-check of makemeahanzi's editorial phonetic label ---
 #
 # makemeahanzi keys its etymology to a character's *graphical* form, so on a simplified glyph it
 # keeps the traditional phonetic label even when simplification *replaced* the phonetic with an
@@ -209,7 +213,6 @@ def component_function_claim(e: GlyphEntity) -> dict | None:
 # all (顯 is ideographic). A phonetic Wiktionary names only as an archaic ancestor that never
 # appears graphically (没's 𠬛, 家's 𢑓) is left alone: no proof, and usually just notation.
 
-_IDS_OPERATORS = frozenset(chr(c) for c in range(0x2FF0, 0x3000))
 _WIKT_PHONETIC_RE = re.compile(r"phonetic\s+([㐀-鿿\U00020000-\U0002FFFF])")
 # Formation-type verdicts we recognize in an English-Wiktionary etymology, most specific first.
 _FORMATION_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -246,7 +249,7 @@ def _decomp_component_chars(ch: str, entities: dict[int, GlyphEntity]) -> set[st
         return set()
     return {
         c for d in e.decompositions for c in d.ids
-        if c not in _IDS_OPERATORS and c not in "？?"
+        if c not in ids_parser.ALL_OPERATORS and c not in "？?"
     }
 
 
@@ -286,7 +289,7 @@ _SIMPLIFIED_FROM_RE = re.compile(r"^Simplified from\s+", re.IGNORECASE)
 
 
 def _is_encoded_han(ch: str) -> bool:
-    if len(ch) != 1 or ch in _IDS_OPERATORS:
+    if len(ch) != 1 or ch in ids_parser.ALL_OPERATORS:
         return False
     o = ord(ch)
     return (

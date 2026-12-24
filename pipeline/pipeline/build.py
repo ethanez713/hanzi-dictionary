@@ -1,6 +1,6 @@
 """Pipeline orchestrator: fetch snapshots -> normalize -> merge -> compute -> load SQLite.
 
-Builds a data pack covering full T1+T2 (spec §6, milestone M1): every character
+Builds a data pack covering full T1+T2 (spec §6): every character
 with both a decomposition and a reading (T2, ~20k+ per spec, ~42k in practice —
 more coverage than the spec's estimate, which is fine), tagging which subset
 additionally has Middle+Old Chinese data (T1, the ~4-5k with full drift
@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
-import re as _re_sent
+import re
 from pathlib import Path
 
 from fetchers.common import SNAPSHOT_ROOT
@@ -50,16 +50,15 @@ def has_mc_oc(e: GlyphEntity) -> bool:
 def select_t1_t2(entities: dict[int, GlyphEntity]) -> list[int]:
     """T2 membership (has decomposition + a Mandarin reading) is the inclusion
     filter; ordering by frequency (where known) just makes freq_rank meaningful
-    for display/sorting, it isn't a cutoff. Characters with no frequency data
-    sort after all ranked ones, ordered by codepoint for determinism."""
+    for display/sorting, it isn't a cutoff. Ties, and characters with no frequency
+    data at all (which sort last), go by codepoint for determinism."""
     candidates = [
         cp for cp, e in entities.items()
         if e.decompositions and any(r.system == "pinyin" for r in e.readings)
     ]
 
     def sort_key(cp: int) -> tuple[int, int]:
-        freq = total_freq(entities[cp])
-        return (0, -freq) if freq > 0 else (1, cp)
+        return -total_freq(entities[cp]), cp
 
     candidates.sort(key=sort_key)
     return candidates
@@ -115,8 +114,8 @@ def build_words(snapshot_paths: dict[str, Path], glyph_ids: set[str]) -> tuple[l
     return word_rows, word_char_rows
 
 
-_OPUS_LATIN = _re_sent.compile(r"[A-Za-z]")
-_OPUS_CJK = _re_sent.compile(r"[一-鿿]")
+_OPUS_LATIN = re.compile(r"[A-Za-z]")
+_OPUS_CJK = re.compile(r"[一-鿿]")
 _OPUS_JUNK = set("♪♫[]{}()<>@#*_=/\\|~^`")
 _OPUS_END = set("。！？!?.…")
 _OPUS_STRIP = "-–—•*\"“”'‘’ 　"  # leading/trailing dialogue dashes, bullets, quotes, spaces
@@ -171,7 +170,7 @@ def _opus_coverage(
             break
         best: dict[str, list[tuple[int, str, str]]] = {}
         with zh_path.open(encoding="utf-8") as zf, en_path.open(encoding="utf-8") as ef:
-            for zh_line, en_line in zip(zf, ef):
+            for zh_line, en_line in zip(zf, ef, strict=True):
                 zh = _clean_opus_zh(zh_line)
                 if not (min_len <= len(zh) <= max_len):
                     continue
@@ -296,17 +295,17 @@ def build_sentences(
         never surfaces from it. It can miss a legitimately-overlapping word, but for pulling
         example sentences that only removes examples where the word wasn't really the point."""
         n = len(zh)
-        seen: set[str] = set()
+        seen: dict[str, None] = {}
         i = 0
         while i < n:
             matched = 0
             for length in range(min(max_wl, n - i), 1, -1):
                 if zh[i:i + length] in word_simps:
-                    seen.add(zh[i:i + length])
+                    seen[zh[i:i + length]] = None
                     matched = length
                     break
             i += matched if matched else 1
-        return list(seen)
+        return list(seen)  # in reading order, so a rebuild repeats itself
 
     picked: dict[str, int] = {}
     added: set[tuple[str, str]] = set()  # (word, sentence) — dedup across sources
@@ -516,8 +515,6 @@ def build() -> Path:
     selected_set = set(selected)
     selected_gids = {f"U+{cp:04X}" for cp in selected}
 
-    # ── Dong Chinese authoritative override (user decision 2026-09-01: "Dong wins where it
-    # has data") ─────────────────────────────────────────────────────────────────────────
     # For the ~4.5k characters the Dong lexicon covers, its human-verified component functions
     # and formation type REPLACE the algorithmic detector's — higher quality on exactly the
     # common characters a learner meets. The detector still governs every character Dong does
@@ -593,7 +590,7 @@ def build() -> Path:
 
     drafts = merge.resolve_variant_edges(entities)
     variant_edge_rows = [
-        (f"U+{d.from_glyph:04X}", f"U+{d.to_glyph:04X}", "simplification", d.mapping_type, None, "unihan")
+        (f"U+{d.from_glyph:04X}", f"U+{d.to_glyph:04X}", "simplification", d.mapping_type, None, d.source)
         for d in drafts
         if d.from_glyph in selected_set and d.to_glyph in selected_set
     ]

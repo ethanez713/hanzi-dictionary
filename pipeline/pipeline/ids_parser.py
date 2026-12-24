@@ -1,15 +1,15 @@
 """Minimal IDS (Ideographic Description Sequence) tree parser.
 
-Only extracts *direct* (first-level) components — enough for component_use rows.
-Recursing further is unnecessary for M0: unencoded compound operands get a
-deterministic "ids:<subtree>" pseudo-ID per spec §7, and their own internal
-structure isn't needed until a later milestone wants nested breakdowns.
+Only extracts *direct* (first-level) components, which is all a component_use row
+describes. An unencoded compound operand gets a deterministic "ids:<subtree>" pseudo-ID
+(spec §7) instead of being recursed into.
 """
 from __future__ import annotations
 
-BINARY_OPERATORS = set("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽⿾⿿")
-TERNARY_OPERATORS = set("⿲⿳")
-ALL_OPERATORS = BINARY_OPERATORS | TERNARY_OPERATORS
+BINARY_OPERATORS = frozenset("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽")
+TERNARY_OPERATORS = frozenset("⿲⿳")
+UNARY_OPERATORS = frozenset("⿾⿿")
+ALL_OPERATORS = UNARY_OPERATORS | BINARY_OPERATORS | TERNARY_OPERATORS
 
 Node = str | tuple[str, list["Node"]]
 
@@ -32,7 +32,7 @@ def _parse(s: str, pos: int) -> tuple[Node, int]:
         raise IdsParseError(f"unexpected end of IDS string: {s!r}")
     ch = s[pos]
     if ch in ALL_OPERATORS:
-        arity = 3 if ch in TERNARY_OPERATORS else 2
+        arity = 3 if ch in TERNARY_OPERATORS else 1 if ch in UNARY_OPERATORS else 2
         children: list[Node] = []
         pos += 1
         for _ in range(arity):
