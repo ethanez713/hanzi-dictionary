@@ -22,7 +22,7 @@ flowchart TD
 
 ## Schema
 
-The pack schema is [`pipeline/pipeline/schema.sql`](../pipeline/pipeline/schema.sql). `load.py` fills the tables below. `script_form` and `audio` are declared in the same file and have no loader. `claim.subject_id` is not a foreign key; the schema comment says it is usually a glyph id. `component_use.component_id` and `phonetic_series.component_id` hold a glyph id or an `ids:` pseudo-id for a part that has no codepoint. `sentence.simp` matches `word.simp` and is not a foreign key.
+The pack schema is [`pipeline/pipeline/schema.sql`](../pipeline/pipeline/schema.sql). `load.py` fills the tables below. `script_form` and `audio` are declared in the same file and have no loader. `claim.subject_id` is not a foreign key; the schema comment says it is usually a glyph id. `component_use.component_id` and `phonetic_series.component_id` hold the component's bare character, or an `ids:` pseudo-id for a part that has no codepoint. `sentence.simp` matches `word.simp` and is not a foreign key.
 
 ```mermaid
 erDiagram
@@ -145,7 +145,7 @@ erDiagram
 
 ### Two databases, two drivers
 
-`package.build_ids_db` copies cjkvi-ids decomposition rows into `ids.db`. `build_core_db` copies the other content tables into `core.db` and leaves those rows out of `decomposition` there. GPL-2.0 stays in its own file, so it does not cover the rest of the pack. `HanziRepository` and `PackManager` open one driver per file. An `ATTACH` would stick to a single pooled connection, so anything that needs both files is merged in Kotlin. SQL cannot join across the two files.
+`package.build_ids_db` copies cjkvi-ids decomposition rows into `ids.db`. `build_core_db` copies the other content tables into `core.db` and leaves those rows out of `decomposition` there. The GPL-2.0 rows stay in their own file. The breakdowns in `core.db` are still computed from them for most characters, which [ATTRIBUTIONS.md](ATTRIBUTIONS.md) covers. `HanziRepository` and `PackManager` open one driver per file. An `ATTACH` would stick to a single pooled connection, so anything that needs both files is merged in Kotlin. SQL cannot join across the two files.
 
 ### Structural fields merge; interpretations stay claims
 
@@ -153,7 +153,7 @@ erDiagram
 
 ### Snapshots are immutable and self-describing
 
-Each fetcher writes `data/snapshots/<source>/<version>/manifest.json` with url, version, license, `retrieved_at`, and a sha256 per file (`fetchers/common.py`). A version that already has a manifest is skipped unless `--force`. A rebuild does not re-download, and the license stored on the `source` row is the one recorded at fetch time. The cost is disk, and a build is only as new as the snapshots on disk. `fetch_all` does not fetch CC-CEDICT, TED2020, or the Dong lexicon. `build()` requires the CC-CEDICT snapshot (`SOURCES`) and reads the other two only when their snapshot directories exist.
+Each fetcher writes `data/snapshots/<source>/<version>/manifest.json` with url, version, license, `retrieved_at`, and a sha256 per file (`fetchers/common.py`). A version that already has a manifest is skipped unless `--force`. A rebuild does not re-download, and the license stored on the `source` row is the one recorded at fetch time. The cost is disk, and a build is only as new as the snapshots on disk. `fetch_all` leaves out TED2020 and the Dong lexicon, which are personal-build only; `build()` reads them when their snapshot directories exist.
 
 ### The content pack is replaced; user state is migrated
 

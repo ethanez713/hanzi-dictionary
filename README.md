@@ -112,13 +112,12 @@ Python 3.12, from `pipeline/`. Snapshots and build output are gitignored (`pipel
 ```bash
 cd pipeline
 python3 -m fetchers.fetch_all
-python3 -m fetchers.fetch_cedict
 python3 -m pipeline.build
 python3 -m pipeline.qa
 python3 -m pipeline.package
 ```
 
-`fetch_all` downloads the sources in `FETCHERS`. CC-CEDICT is separate because `build()` reads it and `fetch_all` does not fetch it. `pipeline.package` refuses a broken build, and writes `core.db`, `ids.db`, `hsk-levels.json` and `hanzi-dataset.jsonl` under `data/build/`.
+`fetch_all` downloads every source a build needs, including a Wiktionary dump of about 150 MB. `pipeline.package` refuses a broken build, and writes `core.db`, `ids.db`, `hsk-levels.json` and `hanzi-dataset.jsonl` under `data/build/`.
 
 The Android app needs JDK 17 and an Android SDK (`ANDROID_HOME`). `:core` is pure Kotlin. `:androidApp` is the Compose UI. From the repo root, after the pack exists:
 
@@ -156,7 +155,7 @@ Two sources are personal-build only and must not ship in a pack you distribute:
 
 Both licenses carry a marker (`NC`, `PRIVATE` or `UNCONFIRMED`) that `qa.py` looks for. When it finds one, `pipeline.qa` reports a personal build and exits non-zero, and `pipeline.package` still writes the app's packs but not `hanzi-dataset.jsonl`. Leave the snapshots out of any pack you redistribute.
 
-`ids.db` is the cjkvi-ids decompositions (GPL-2.0) and nothing else. `core.db` is the remaining tables, including the computed phonetic layer. The JSONL export repeats a source name and license on each contributed field.
+`ids.db` is the cjkvi-ids decompositions (GPL-2.0) and nothing else. `core.db` is the remaining tables, including character breakdowns computed from those decompositions. The JSONL export repeats a source name and license on each reading, decomposition and claim.
 
 ## License
 

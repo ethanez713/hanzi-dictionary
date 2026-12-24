@@ -1,48 +1,25 @@
 # Pipeline
 
-M0 data pipeline: fetch the 5 core sources, normalize/merge them per-codepoint, run the
-pinyin-stratum phonetic detector, and load a SQLite pack for validation.
+Builds the app's content pack from open data. Python 3.12, standard library only.
 
-No third-party Python dependencies — stdlib only (`urllib`, `zipfile`, `sqlite3`, `git`
-via subprocess for the GitHub-hosted sources). Keeps the supply-chain surface at zero
-for now; add pinned+hash-locked deps only if a later milestone genuinely needs one.
-
-```
-python3 -m venv .venv && source .venv/bin/activate  # or ./.venv/bin/python directly
-python -m fetchers.fetch_all          # downloads Unihan, makemeahanzi, cjkvi-ids,
-                                       # OpenCC, and the ~1.1 GB wiktextract Chinese
-                                       # dump (filtered to single-character entries)
-python -m pipeline.build --top-n 1000 # writes data/build/hanzi-m0.db
+```bash
+python3 -m fetchers.fetch_all    # snapshots into data/snapshots/
+python3 -m pipeline.build        # data/build/hanzi.db
+python3 -m pipeline.qa           # full QA report
+python3 -m pipeline.package      # data/build/{core,ids}.db, hsk-levels.json, hanzi-dataset.jsonl
+python3 -m unittest discover -s tests
 ```
 
-Fetchers are idempotent (skip already-fetched snapshots; `--force` to re-fetch) and
-write an immutable versioned snapshot + manifest (url/version/license/sha256) under
-`data/snapshots/<source>/<version>/`, per spec §8.1.
+The stages, the schema and the design decisions are in [docs/PIPELINE.md](../docs/PIPELINE.md),
+and the source licenses in [docs/ATTRIBUTIONS.md](../docs/ATTRIBUTIONS.md). Each module's
+docstring says what it owns.
 
-## Layout
+- `fetchers/`: one module per source, on the shared helpers in `common.py`. Fetches are
+  skipped when the snapshot exists; `fetch_all --force` repeats them.
+- `pipeline/`: parsers, entity resolution, merging, the phonetic detector, look-alikes, the
+  build, QA and packaging.
+- `pipeline/score_sentences.py` rates example sentences on a local Ollama model. It is
+  optional and takes hours; see [docs/sentence-quality-filter.md](../docs/sentence-quality-filter.md).
 
-- `fetchers/` — one module per source, all writing through `fetchers/common.py`'s
-  shared download/git-clone/manifest helpers.
-- `pipeline/parsers.py` — raw-format parsing per source, keyed by codepoint.
-- `pipeline/normalize.py` — entity resolution: one `GlyphEntity` per codepoint, unioned
-  across all 5 sources.
-- `pipeline/merge.py` — decomposition priority resolution (cjkvi-ids > makemeahanzi,
-  region rule), S/T variant edge + mapping_type classification.
-- `pipeline/ids_parser.py` — minimal IDS tree parser (first-level components only).
-- `pipeline/pinyin.py` / `pipeline/phonetic.py` — the phonetic detector (pinyin stratum
-  only for M0; MC/OC strata need dedicated notation parsers, deferred per spec §15).
-- `pipeline/lookalike.py` / `pipeline/derive_lookalikes.py` — visually-confusable pairs
-  computed from Unihan shape codes (kCangjie/kFourCornerCode), cached in
-  `data/derived/lookalikes.tsv`. Derived **once per Unihan snapshot**, not per build: the
-  pairs depend on nothing else, and recomputing them inline cost enough resident memory to
-  get the build OOM-killed on a 6.6 GB box. `pipeline.build` calls `ensure_dataset()`,
-  which rebuilds only when the file is missing, stale (different snapshot or rule version)
-  or corrupt — `validate()` checks provenance, the header's own row count, a floor, row
-  shape, and that the textbook pairs (己/已, 未/末, 大/天, 妹/姑, 日/旦) are present. Run it
-  by hand with `python -m pipeline.derive_lookalikes` (`--check` validates, `--force`
-  rebuilds).
-- `pipeline/load.py` / `pipeline/build.py` — SQLite writer and CLI orchestrator.
-- `pipeline/schema.sql` — canonical schema (spec §7); M0 populates glyph, reading,
-  decomposition, component_use, claim, variant_edge, phonetic_series, source. The
-  word/word_char/script_form/confusable/audio tables are declared but stay empty
-  until M1+.
+The look-alike pairs are cached in `data/derived/lookalikes.tsv` and derived once per Unihan
+snapshot, because computing them inline pushes the build past the memory of a small machine.

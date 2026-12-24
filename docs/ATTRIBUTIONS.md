@@ -53,8 +53,7 @@ TED.
 Also personal-build-only: **Dong Chinese lexicon** (`peterolson/chinese-lexicon`, built for
 dong-chinese.com) — human-verified component functions + formation types for ~4,569 shipped
 characters, parsed by `pipeline/dong.py` and used as the AUTHORITATIVE override for the
-algorithmic detector on the characters it covers (user decision 2026-09-01: "Dong wins where
-it has data"). Its license is unconfirmed for publication, so like TED2020 it must not go into
+algorithmic detector on the characters it covers. Its license is unconfirmed for publication, so like TED2020 it must not go into
 a published dataset — the override is optional (a clean checkout without the snapshot builds a
 detector-only, publishable pack). See `pipeline/fetchers/fetch_dong_chinese.py`.
 
@@ -133,21 +132,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Why makemeahanzi matters here specifically
+## makemeahanzi is LGPL
 
-The spec's original source table (§5) described makemeahanzi's dictionary
-data only as "derived from Unihan+CJKlib" without stating dictionary.txt's own
-license. Checking the upstream repo's `COPYING` file directly: dictionary.txt
-is **LGPL-3.0-or-later**, not a permissive license. That's a real copyleft
-obligation (source availability, share-alike on modifications to that file),
-not just an attribution nicety — it affects the "core.db (BY-SA-side sources
-+ computed layer)" characterization in spec §15, which implicitly assumed
-core.db was BY-SA-only aside from the computed layer. In practice core.db
-also carries an LGPL-3.0 component now. This doesn't block anything (LGPL is
-fully redistributable, satisfied by attribution + keeping the source
-available, which it already is on GitHub), but it's exactly the kind of thing
-spec §13's "counsel review pre-launch" line is there to catch, so flagging it
-explicitly here rather than letting the original mischaracterization stand.
+`dictionary.txt` is **LGPL-3.0-or-later** by the upstream repo's `COPYING` file. It is
+redistributable with attribution and the source kept available, and it is part of
+`core.db`, so `core.db` is not a CC BY-SA-only file.
 
 LGPL-3.0 is additional permissions on top of GPL-3.0. The LGPL text says it
 incorporates the terms of GPL-3.0, so both texts are bundled:
@@ -161,20 +150,21 @@ match_class/confidence (pinyin/MC/OC comparison), mapping_type classification
 original computation over the above sources and are released under
 **CC BY-SA 4.0** (spec §5 "computed/derived layer under CC BY-SA 4.0"), since
 that's the most restrictive share-alike license among the direct inputs it's
-derived from other than GPL-2.0 (which is kept in its own separate `ids.db`
-specifically so it doesn't force the rest of the pack into GPL).
+derived from other than GPL-2.0. See the next section for the part that does rest on
+GPL-2.0 data.
 
 ## GPL / BY-SA layering in the shipped pack (spec §15)
 
-Two attached SQLite files, matching how they'd be laid out in the published
-dump:
+Two SQLite files, matching how they'd be laid out in the published dump:
 
-- **`core.db`** — Unicode/Unihan (permissive), Wiktextract (CC BY-SA 4.0),
-  makemeahanzi dictionary.txt (LGPL-3.0), OpenCC (Apache-2.0), and the
-  computed layer (CC BY-SA 4.0).
-- **`ids.db`** — cjkvi-ids decomposition rows only (GPL-2.0), kept separate so
-  GPL doesn't propagate into the rest of the pack.
+- **`core.db`** — every other source in the table above, plus the computed layer.
+- **`ids.db`** — the cjkvi-ids decomposition rows (GPL-2.0), verbatim.
 
-The app opens `core.db` and `ids.db` as two separate SQLite connections and
-merges results in Kotlin (deliberately no ATTACH — see `app/README.md`); they
-are never combined into a single file.
+The split isolates the cjkvi-ids *rows*, not everything computed from them. For most
+characters the breakdown in `core.db` (`component_use`, `phonetic_series` and the
+shared-component look-alikes) is parsed from a cjkvi-ids decomposition. Whether that makes
+those tables a derivative work under GPL-2.0 is not settled here; settle it before
+distributing a pack.
+
+The app opens each file through its own SQLite driver and merges results in Kotlin, with
+no ATTACH (see `PIPELINE.md`).
