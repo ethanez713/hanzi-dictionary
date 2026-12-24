@@ -19,6 +19,9 @@ data class PracticeState(
     /** The card on screen, or null once the deck is spent. */
     val current: DeckEntry? get() = deck.getOrNull(index)
 
+    /** Every dealt card has been worked through. A recalled card leaves [deck], so a spent deck is empty too. */
+    val finished: Boolean get() = current == null && dealt > 0
+
     /** Flip the current card face-up. A no-op with nothing on screen. */
     fun reveal(): PracticeState = if (current == null) this else copy(revealed = true)
 

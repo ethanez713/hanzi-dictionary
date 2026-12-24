@@ -188,4 +188,19 @@ class PracticeStateTest {
         assertEquals(setOf("a", "b"), ids(again).toSet())
         assertEquals(2, again.deck.size)
     }
+
+    @Test
+    fun aSessionIsFinishedOnceItsLastCardLeavesNotWhenTheDeckWasNeverDealt() {
+        val last = PracticeState(listOf(entry("a")))
+        assertFalse(last.finished)
+        assertFalse(last.advance(requeue = true).finished, "a missed card comes round again")
+        assertTrue(last.advance(requeue = false).finished)
+        assertFalse(PracticeState(emptyList()).finished, "an empty list is not a finished session")
+    }
+
+    @Test
+    fun undoingTheLastArchiveReopensAFinishedSession() {
+        val done = PracticeState(listOf(entry("a"))).advance(requeue = false)
+        assertFalse(done.restored(entry("a"), revealed = false).finished)
+    }
 }

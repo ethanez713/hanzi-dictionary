@@ -358,9 +358,7 @@ fun PracticeScreen(
                             Text("Loading…", color = eth.textFaint, fontFamily = InstrumentSans)
                         }
                     }
-                    // A deck that had cards and has been worked through is a finished session,
-                    // not an empty list — say so, and offer the next round.
-                    entry == null && state.deck.isNotEmpty() -> SessionDone(eth) { reloadDeck++ }
+                    state.finished -> SessionDone(eth) { reloadDeck++ }
                     entry == null -> EmptyDeck(source, eth)
                     else -> {
                         val summary = summaries[entry.item.itemId]
