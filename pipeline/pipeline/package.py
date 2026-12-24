@@ -150,7 +150,7 @@ def export_jsonl(src: sqlite3.Connection) -> None:
             }
             out.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    print(f"hanzi-dataset.jsonl: {len(glyphs)} records with per-field source+license attribution")
+    print(f"hanzi-dataset.jsonl: {len(glyphs)} records, readings/decompositions/claims attributed")
 
 
 def _group_by(conn: sqlite3.Connection, sql: str, key_idx: int) -> dict[str, list[tuple]]:

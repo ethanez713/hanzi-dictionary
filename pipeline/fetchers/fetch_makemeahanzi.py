@@ -1,13 +1,8 @@
 """Fetch makemeahanzi dictionary.txt (decomposition, semantic/phonetic etymology fields).
 
 Per the repo's own COPYING file, dictionary.txt (derived from Unihan+CJKlib) is
-LGPL-3.0-or-later — a real copyleft license, not "permissive" as earlier recorded
-here; that was wrong and matters for publication (spec §8.6 license lint, §13
-"counsel review pre-launch"). graphics.txt (stroke-order SVG data, Arphic Public
-License — a third, different license again) isn't fetched: nothing in the
-pipeline uses it yet (stroke rendering is spec §9/M3, a later milestone), so
-there's no reason to take on tracking a third license for unused data before
-it's actually needed.
+LGPL-3.0-or-later, a copyleft license. graphics.txt (stroke-order SVG data, under the
+Arphic Public License) isn't fetched, because nothing in the pipeline uses it.
 https://github.com/skishore/makemeahanzi
 """
 from __future__ import annotations

@@ -1,13 +1,11 @@
 """Fetch peterolson/chinese-lexicon (built for dong-chinese.com) — human-verified component
 function labels + formation types for ~4,500 characters (`pipeline/dong.py` parses them).
 
-**Now ingested into the PERSONAL app pack** (user decision 2026-09-01: "Dong wins where it
-has data") as the authoritative component-function source for the characters it covers,
-overriding the algorithmic detector — see the Dong override block in `build.py`. This is fine
-because the app is **not published anywhere**; the source's license is still unconfirmed for
-publication, so it must NOT go into any PUBLISHED dataset (the override reads a snapshot that
-a clean checkout won't have, so a published Tatoeba-/detector-only pack still builds without
-it). Not part of fetch_all/FETCHERS; run directly.
+**Personal builds only.** It is the authoritative component-function source for the
+characters it covers, overriding the algorithmic detector (see the Dong override block in
+`build.py`). Its license is unconfirmed for publication, so it must not go into any
+published pack or dataset. A checkout without the snapshot builds a detector-only pack.
+Not part of fetch_all/FETCHERS; run directly.
 """
 from __future__ import annotations
 

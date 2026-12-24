@@ -187,8 +187,8 @@ def score_all(
 ) -> dict[str, int]:
     """Score (key, sentence) pairs, resuming from and appending to [cache_path].
 
-    Every batch is appended and fsynced before the next one starts, so a kill at any point
-    costs at most the batch in flight — the run is hours long and being interrupted is the
+    Every score is appended and fsynced as it arrives, so a kill at any point costs at most
+    the requests in flight — the run is hours long and being interrupted is the
     expected case, not the exceptional one. Failures are deliberately NOT cached, so a
     later run retries them instead of inheriting a hole."""
     cache_path.parent.mkdir(parents=True, exist_ok=True)

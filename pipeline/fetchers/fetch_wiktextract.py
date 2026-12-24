@@ -2,7 +2,7 @@
 
 Provides glyph origins, definitions, readings, and embedded Baxter-Sagart & Zhengzhang
 reconstructions (CC BY-SA 4.0). The full dump is ~1.1 GB and mostly multi-character words;
-for M0 we only need single-hanzi entries. The filtered JSONL is the versioned snapshot
+the pack only uses single-hanzi entries. The filtered JSONL is the versioned snapshot
 artifact; the manifest records the upstream URL/retrieved_at for provenance.
 
 Download is via `curl -C -` (resume) with `--speed-limit`/`--speed-time` stall detection
@@ -51,7 +51,7 @@ def _remote_version() -> str:
 def _download(gz_path: Path) -> None:
     subprocess.run(
         [
-            "curl", "-fL", "-C", "-",
+            "curl", "-fL", "--proto-redir", "=https", "-C", "-",
             "--speed-limit", "10240", "--speed-time", "20",  # abort if <10KB/s for 20s
             "--retry", "30", "--retry-delay", "3", "--retry-all-errors",
             "-A", "hanzi-dictionary-pipeline/0.1",

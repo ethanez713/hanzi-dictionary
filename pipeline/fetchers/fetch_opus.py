@@ -7,8 +7,7 @@ HSK words Tatoeba never mentions, lifting HSK multi-char word coverage from ~67%
 **OpenSubtitles is deliberately NOT fetched here.** It was evaluated (en-zh_cn, 11M pairs)
 and rejected: subtitle "translations" are localised/condensed rather than faithful and are
 frequently mis-aligned, which is wrong for a dictionary example — it added only ~4% more HSK
-coverage over TED for far more noise. The URL is recorded below only so the evaluation is
-reproducible, not because it should be re-added.
+coverage over TED for far more noise.
 
 moses zips contain aligned files named `<Corpus>.<pair>.<lang>` (one sentence per line, line
 i in the two languages a translation pair). Not part of fetch_all; run directly.
@@ -24,8 +23,6 @@ from fetchers.common import download, manifest_exists, snapshot_dir, start_snaps
 
 BASE = "https://object.pouta.csc.fi"
 TED2020_URL = f"{BASE}/OPUS-TED2020/v1/moses/en-zh_cn.txt.zip"
-# Evaluated and rejected — see module docstring. Kept for reproducibility only:
-_OPENSUBTITLES_URL = f"{BASE}/OPUS-OpenSubtitles/v2018/moses/en-zh_cn.txt.zip"
 LICENSE = "TED2020: CC BY-NC-ND 4.0 (TED talk transcripts, via OPUS)"
 
 # The two aligned member files inside the TED2020 moses zip.

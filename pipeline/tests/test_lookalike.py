@@ -1,6 +1,4 @@
 """Regression tests for the shape-code look-alike pairing (lookalike.compute_pairs).
-
-Run: pipeline/.venv/bin/python -m unittest discover -s pipeline/tests   (or plain python3 -m).
 """
 import unittest
 

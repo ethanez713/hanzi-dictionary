@@ -1,7 +1,5 @@
-"""Write the resolved M0 dataset into a SQLite file matching schema.sql (spec §7).
-
-Single core.db for M0 (private PoC). The GPL-layer split into core.db/ids.db
-(spec §15) is a publication-time concern for M1, not needed for local validation.
+"""Write the resolved dataset into one SQLite file matching schema.sql (spec §7).
+package.py splits that file into the packs the app ships.
 """
 from __future__ import annotations
 

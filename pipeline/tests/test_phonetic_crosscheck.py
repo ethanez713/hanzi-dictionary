@@ -1,8 +1,6 @@
 """Wiktionary cross-check that vetoes makemeahanzi's false phonetic labels on simplified
-glyphs (audit 2026-08). Fast, snapshot-free: hand-built entities mirror the real data shapes
+glyphs. Fast, snapshot-free: hand-built entities mirror the real data shapes
 verified in docs/audits/breakdown-audit-2026-08.md.
-
-Run: pipeline/.venv/bin/python -m unittest discover -s pipeline/tests   (or plain python3 -m).
 """
 import unittest
 

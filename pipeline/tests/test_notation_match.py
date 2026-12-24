@@ -4,8 +4,6 @@ Guards the empty-onset trap: two vowel-initial syllables both split to an empty 
 and a shared *empty* onset must not count as an "initial" match (pinyin.py guards this;
 its MC/OC mirrors originally did not). No such reading exists in the current wiktextract
 dump, but a source change could introduce one.
-
-Run: pipeline/.venv/bin/python -m unittest discover -s pipeline/tests   (or plain python3 -m).
 """
 import unittest
 

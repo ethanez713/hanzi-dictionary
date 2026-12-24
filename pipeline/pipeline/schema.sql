@@ -1,10 +1,7 @@
 -- Canonical schema per spec §7. codepoint (as "U+XXXX") is the glyph primary key;
--- S/T are variant_edges, not separate entities. Unencoded components use "ids:<n>"
--- pseudo-IDs in component_id / component_use.glyph_id-shaped columns.
---
--- M0 populates: source, glyph, reading, decomposition, component_use, claim,
--- variant_edge, phonetic_series, word, word_char. script_form/audio are
--- declared now (SRS/word-level tiers are schema-ready) but stay empty until M1+.
+-- S/T are variant_edges, not separate entities. A component_id is the component's bare
+-- character ("青"), or an "ids:<subtree>" pseudo-ID for a part with no codepoint.
+-- script_form and audio are declared but have no loader.
 
 CREATE TABLE source (
     id          TEXT PRIMARY KEY,
@@ -48,7 +45,7 @@ CREATE INDEX idx_decomposition_glyph ON decomposition(glyph_id);
 
 CREATE TABLE component_use (
     glyph_id     TEXT NOT NULL REFERENCES glyph(id),
-    component_id TEXT NOT NULL,   -- glyph.id or "ids:<n>" pseudo-ID
+    component_id TEXT NOT NULL,   -- "青", or "ids:<subtree>"
     position     INTEGER NOT NULL,
     function     TEXT NOT NULL,   -- semantic|phonetic|both|empty|unknown
     match_class  TEXT,            -- exact|tone|initial|rime|oc_only|opaque (computed)
@@ -72,8 +69,8 @@ CREATE INDEX idx_claim_subject ON claim(subject_id);
 CREATE TABLE variant_edge (
     from_glyph     TEXT NOT NULL REFERENCES glyph(id),
     to_glyph       TEXT NOT NULL REFERENCES glyph(id),
-    relation       TEXT NOT NULL,   -- simplified_of|traditional_of|semantic_variant|specialized_semantic_variant|z_variant
-    mapping_type   TEXT,            -- systematic|cursive|merger|new_coinage|irregular (unclassified)
+    relation       TEXT NOT NULL,   -- simplification (from = traditional, to = simplified)
+    mapping_type   TEXT,            -- systematic|merger|irregular (unclassified)
     sense_condition TEXT,
     source_id      TEXT NOT NULL REFERENCES source(id)
 );

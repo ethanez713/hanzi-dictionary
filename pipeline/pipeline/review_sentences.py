@@ -5,7 +5,7 @@ which means roughly one in twenty of the hidden ones does not deserve it. Nothin
 so this exists to make the calls checkable by someone who was not involved in making them —
 and to make the corpus recoverable if the judgements turn out badly.
 
-    python -m pipeline.review_sentences                # summary + review.tsv
+    python -m pipeline.review_sentences                # summary + sentence-review.tsv
     python -m pipeline.review_sentences --limit 200    # just the first N hidden ones
 
 Undoing the filter entirely needs no rebuild: drop `AND shown = 1` from `sentencesForWord`

@@ -17,10 +17,6 @@ def glyph_id(char: str) -> str:
     return f"U+{ord(char):04X}"
 
 
-def char_of(glyph_id_str: str) -> str:
-    return chr(int(glyph_id_str.removeprefix("U+"), 16))
-
-
 _CP_RE = re.compile(r"^U\+([0-9A-Fa-f]+)$")
 
 

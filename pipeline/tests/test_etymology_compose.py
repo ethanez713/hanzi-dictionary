@@ -2,8 +2,6 @@
 
 Fast, snapshot-free. The phonetic veto still reads etymology_text_claim (raw);
 these tests pin the pack-facing join in composed_etymology_text.
-
-Run: pipeline/.venv/bin/python -m unittest discover -s pipeline/tests
 """
 import unittest
 

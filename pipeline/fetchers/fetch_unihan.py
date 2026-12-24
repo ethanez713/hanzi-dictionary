@@ -16,7 +16,7 @@ URL = "https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip"
 LICENSE = "Unicode Data Files License (permissive)"
 
 # Only the fields the spec's schema actually needs: readings (kMandarin, kCantonese,
-# kJapanese, kHanyuPinyin, and kHanyuPinlu for multi-reading frequency ordering per §15),
+# kJapaneseOn/Kun, and kHanyuPinlu for multi-reading frequency ordering per §15),
 # S/T variants, and radical/stroke counts (kRSUnicode/kTotalStrokes live in IRGSources,
 # not RadicalStrokeCounts, which is Adobe-glyph-collection-specific and not useful here).
 #

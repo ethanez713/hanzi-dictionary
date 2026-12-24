@@ -1,6 +1,6 @@
 """Pinyin syllable comparison: tone-mark stripping, initial/final split, and match
 tiers (exact/tone/initial/rime) — the pinyin stratum of the phonetic detector
-(spec §8.5; MC/OC strata deferred, per §15, to parsers not yet written)."""
+(spec §8.5; mc_notation and oc_notation carry the other two strata)."""
 from __future__ import annotations
 
 _TONE_MARKS: dict[str, tuple[str, int]] = {}

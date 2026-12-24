@@ -1,7 +1,7 @@
 """Fetch OpenCC S<->T character conversion tables (Apache-2.0).
 
 https://github.com/BYVoid/OpenCC — data/dictionary/{ST,TS}Characters.txt.
-Character-level tables only for M0; phrase-level tables deferred (word table is v2+).
+Character-level tables only: words come from CC-CEDICT, which carries both scripts.
 """
 from __future__ import annotations
 
