@@ -77,8 +77,10 @@ def build_entities(snapshot_paths: dict[str, Path]) -> dict[int, GlyphEntity]:
         definition_values = fields.get("kDefinition", [])
         if definition_values:
             e.definition = definition_values[0].strip() or None
+        # Two values mean the mainland and the Taiwan reading differ: "de dì".
         for value in fields.get("kMandarin", []):
-            e.readings.append(RawReading("pinyin", value, None, "unihan"))
+            for v in value.split(" "):
+                e.readings.append(RawReading("pinyin", v, None, "unihan"))
         for value in fields.get("kCantonese", []):
             e.readings.append(RawReading("jyutping", value, None, "unihan"))
         for value in fields.get("kJapaneseOn", []):

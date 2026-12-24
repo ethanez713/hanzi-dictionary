@@ -105,6 +105,10 @@ class BuildEndToEndTest(unittest.TestCase):
         self.assertTrue(package.JSONL_DUMP.exists())
         self.assertTrue(self.quietly(qa.run_qa))
 
+    def test_mainland_and_taiwan_readings_are_separate(self):
+        self.quietly(build.build)
+        self.assertEqual({("de",), ("dì",)}, set(self.rows("hanzi.db", "SELECT value FROM reading WHERE glyph_id = 'U+5730'")))
+
     def test_two_builds_of_the_same_snapshots_are_identical(self):
         dumps = []
         for _ in range(2):
