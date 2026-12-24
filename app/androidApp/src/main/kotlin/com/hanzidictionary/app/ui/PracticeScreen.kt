@@ -69,6 +69,7 @@ import com.hanzidictionary.core.finalCheckStudyLine
 import com.hanzidictionary.core.newMilestone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -236,12 +237,20 @@ fun PracticeScreen(
 
     fun archive() {
         val entry = state.current ?: return
-        val label = summaries[entry.item.itemId]?.text ?: entry.item.itemId
+        val wasRevealed = state.revealed
+        val summary = summaries[entry.item.itemId]
+        val label = summary?.text ?: entry.item.itemId
+        val write = scope.async(Dispatchers.IO) { app.studyRepository.archive(entry.item) }
+        lastWrite = write
         scope.launch {
-            val undo = withContext(Dispatchers.IO) { app.studyRepository.archive(entry.item) }
+            val undo = write.await()
             PracticeWidgetUpdater.refresh(context)
             if (snackbar.snack("Archived $label — out of practice everywhere", action = "Undo")) {
                 withContext(Dispatchers.IO) { app.studyRepository.undoArchive(undo) }
+                if (dealtFrom == source) {
+                    if (summary != null) summaries = summaries + (entry.item.itemId to summary)
+                    state = state.restored(entry, wasRevealed)
+                }
                 PracticeWidgetUpdater.refresh(context)
             }
         }
