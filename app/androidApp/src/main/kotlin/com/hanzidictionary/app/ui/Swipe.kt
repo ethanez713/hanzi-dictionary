@@ -33,6 +33,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -42,6 +45,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hanzidictionary.core.commitDistance
@@ -291,8 +295,61 @@ fun SwipeCard(
 
     LaunchedEffect(key) { offset.snapTo(Offset.Zero) }
 
+    // Settling is shared; only which drags the card claims differs.
+    val settle = {
+        val v = offset.value
+        when {
+            up != null && -v.y >= threshold && -v.y > abs(v.x) ->
+                scope.launch {
+                    offset.animateTo(Offset(v.x, -flyAway), tween(160))
+                    up?.invoke()
+                }
+            v.x >= threshold -> scope.launch {
+                offset.animateTo(Offset(flyAway, v.y), tween(160))
+                right()
+            }
+            v.x <= -threshold -> scope.launch {
+                offset.animateTo(Offset(-flyAway, v.y), tween(160))
+                left()
+            }
+            else -> scope.launch { offset.animateTo(Offset.Zero, tween(200)) }
+        }
+        Unit
+    }
+    // Scrolling content claims every vertical drag, even with nothing to scroll, so the card
+    // takes the part of an upward drag the content has no use for.
+    val skipPastScroll = remember {
+        object : NestedScrollConnection {
+            private var lifted = 0f
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (lifted == 0f || available.y <= 0f || source != NestedScrollSource.Drag) return Offset.Zero
+                return lift(available.y.coerceAtMost(-lifted))
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (up == null || available.y >= 0f || source != NestedScrollSource.Drag) return Offset.Zero
+                return lift(available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (lifted == 0f) return Velocity.Zero
+                lifted = 0f
+                settle()
+                return available
+            }
+
+            private fun lift(dy: Float): Offset {
+                lifted += dy
+                val y = lifted
+                scope.launch { offset.snapTo(Offset(0f, y)) }
+                return Offset(0f, dy)
+            }
+        }
+    }
+
     Box(
-        Modifier.fillMaxWidth().semantics {
+        Modifier.fillMaxWidth().nestedScroll(skipPastScroll).semantics {
             customActions = buildList {
                 add(CustomAccessibilityAction(rightAction.label) { right(); true })
                 add(CustomAccessibilityAction(leftAction.label) { left(); true })
@@ -341,27 +398,6 @@ fun SwipeCard(
                     rotationZ = (offset.value.x / 40f).coerceIn(-8f, 8f)
                 }
                 .pointerInput(key, onSwipeUp != null) {
-                    // Settling is shared; only which drags the card claims differs.
-                    val settle = {
-                        val v = offset.value
-                        when {
-                            up != null && -v.y >= threshold && -v.y > abs(v.x) ->
-                                scope.launch {
-                                    offset.animateTo(Offset(v.x, -flyAway), tween(160))
-                                    up?.invoke()
-                                }
-                            v.x >= threshold -> scope.launch {
-                                offset.animateTo(Offset(flyAway, v.y), tween(160))
-                                right()
-                            }
-                            v.x <= -threshold -> scope.launch {
-                                offset.animateTo(Offset(-flyAway, v.y), tween(160))
-                                left()
-                            }
-                            else -> scope.launch { offset.animateTo(Offset.Zero, tween(200)) }
-                        }
-                        Unit
-                    }
                     val cancel = { scope.launch { offset.animateTo(Offset.Zero, tween(200)) }; Unit }
                     if (up != null) {
                         detectDragGestures(onDragEnd = settle, onDragCancel = cancel) { change, drag ->
