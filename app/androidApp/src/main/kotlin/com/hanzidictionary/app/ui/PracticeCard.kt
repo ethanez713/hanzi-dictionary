@@ -93,7 +93,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                     .distinctBy { it.value }
                     .joinToString("  ") { it.value }
                     .ifBlank { null },
-                gloss = c.definition,
+                gloss = c.headlineGloss,
                 components = c.breakdown.mapNotNull { b ->
                     b.displayChar?.let { ch ->
                         CardComponent(

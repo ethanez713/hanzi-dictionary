@@ -98,7 +98,12 @@ data class CharacterPage(
     val claims: List<ClaimView>,
     val variants: List<VariantView>,
     val confusables: List<ConfusableView>,
-)
+) {
+    /** CC-CEDICT leads: Unihan's gloss is a classical one and routinely misses the sense the
+     * character's words use (项 is "neck, nape" there, "item" here). */
+    val headlineGloss: String?
+        get() = modernSenses.take(4).joinToString("; ").ifEmpty { null } ?: definition
+}
 
 data class SeriesMember(
     val glyphId: String,

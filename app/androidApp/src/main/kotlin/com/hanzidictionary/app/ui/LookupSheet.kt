@@ -79,6 +79,7 @@ import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.UserRepository
 import com.hanzidictionary.core.masterySummary
 import com.hanzidictionary.core.WordPage
+import com.hanzidictionary.core.isMeaningBearing
 import com.hanzidictionary.core.isSoundBearing
 import com.hanzidictionary.core.otherScript
 import kotlinx.coroutines.Dispatchers
@@ -508,11 +509,7 @@ private fun CharacterSheetContent(
                         }
                     }
                 }
-                // CC-CEDICT leads: Unihan's gloss is a classical one and routinely misses the
-                // sense the words below actually use (项 is "neck, nape" there, "item" here).
-                val headlineGloss = p.modernSenses.take(4).joinToString("; ").ifEmpty { null }
-                    ?: p.definition
-                headlineGloss?.let { def ->
+                p.headlineGloss?.let { def ->
                     Text(def, fontSize = 14.5.sp, lineHeight = 19.sp, color = eth.ink700, fontFamily = InstrumentSans)
                 }
                 // Meta (freq · HSK · strokes) rides right under the definition rather than in
@@ -566,8 +563,11 @@ private fun CharacterSheetContent(
                 for (c in components.take(4)) {
                     val color = if (isSoundBearing(c.function)) eth.orange600 else eth.jade600
                     val label = componentLabel(c.displayChar, c.pinyin)
-                    val roleLabel = if (isSoundBearing(c.function)) "SOUND · ${label?.text.orEmpty()}"
-                    else "MEANING"
+                    val roleLabel = when {
+                        isSoundBearing(c.function) -> "SOUND · ${label?.text.orEmpty()}"
+                        isMeaningBearing(c.function) -> "MEANING"
+                        else -> null
+                    }
                     Row(
                         Modifier.weight(1f)
                             .clip(RoundedCornerShape(5.dp))
@@ -596,7 +596,9 @@ private fun CharacterSheetContent(
                     ) {
                         Text(c.displayChar ?: "", fontSize = 22.sp, color = color, fontFamily = NotoCjk)
                         Column(Modifier.weight(1f)) {
-                            Text(roleLabel, fontFamily = PlexMono, fontSize = 8.5.sp, lineHeight = 11.sp, color = eth.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            roleLabel?.let {
+                                Text(it, fontFamily = PlexMono, fontSize = 8.5.sp, lineHeight = 11.sp, color = eth.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             // A meaning part is glossed by what it contributes here, not by
                             // what it means alone, and the role gloss replaces rather than
                             // joins it: this line is one ellipsized row, and "head" is the

@@ -112,6 +112,7 @@ class HanziRepositoryTest {
         assertFalse(xiang.modernSenses.first().startsWith("surname"),
             "a proper-noun reading must not head the gloss")
         assertTrue(xiang.definition!!.contains("nape"), "the classical gloss is still kept")
+        assertTrue(xiang.headlineGloss!!.startsWith(xiang.modernSenses.first()), "got ${xiang.headlineGloss}")
     }
 
     @Test
