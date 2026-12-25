@@ -8,8 +8,8 @@ sound, then every other character built the same way.
 
 Search by character, pinyin or English. Save what you look up into lists, study it with
 spaced-repetition flashcards, and pull new characters straight out of the photos on your
-phone. Everything runs on the device with no network, from a content pack that the
-pipeline in this repo builds out of open datasets.
+phone. Lookups, study and photo reading all run on the device, from a content pack that
+the pipeline in this repo builds out of open datasets.
 
 <table>
   <tr>
@@ -40,8 +40,9 @@ pipeline in this repo builds out of open datasets.
   characters it finds, most common first.
 - **Lists.** Group what you are learning, with HSK levels built in. A character in three
   lists still has one memory.
-- **Offline and private.** No account and no network. Your lists and review history stay
-  in a database on the phone.
+- **Offline and private.** No account, and the app makes no network calls of its own. Your
+  lists and review history stay in a database on the phone. Google's text-recognition
+  library, used for photos, adds the internet permission.
 
 <details>
 <summary>More screens</summary>
