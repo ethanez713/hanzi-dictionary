@@ -497,6 +497,9 @@ class HanziRepository(
 
     private companion object {
         const val HSK_PAGE = 200
+
+        /** Each word is bound twice, and older Androids stop at 999 values. */
+        const val LESSON_QUERY_WORDS = 400
         /** Ceiling for the practice card only: the detail page shows every sentence the pack
          * keeps, so the card must never hold more than the page it hands off to. */
         const val CARD_SENTENCE_LIMIT = 12L
@@ -813,6 +816,39 @@ class HanziRepository(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * The entries each lesson word can mean, likeliest first. A lone character is the character
+     * itself, as everywhere else in the app. A reading the lesson gives picks the entry; one the
+     * pack spells with another tone still beats offering them all.
+     */
+    fun lessonMatches(words: List<LessonWord>): Map<LessonWord, List<ItemSummary>> {
+        val (characters, longer) = words.partition { it.text.codePointCount(0, it.text.length) == 1 }
+        val byCharacter = itemSummaries(characters.map { StudyItem.character(glyphIdOfChar(it.text)) })
+            .associateBy { it.item.itemId }
+        val rows = longer.map { it.text }.distinct().chunked(LESSON_QUERY_WORDS)
+            .flatMap { db.hanziQueries.wordsWritten(it).executeAsList() }
+            .distinctBy { it.id }
+        val entries = (rows.map { it.simp to it } + rows.map { it.trad to it }).distinct().groupBy({ it.first }, { it.second })
+        return words.associateWith { word ->
+            val character = byCharacter[glyphIdOfChar(word.text)]
+            if (character != null) return@associateWith listOf(character)
+            val all = entries[word.text].orEmpty().sortedWith(
+                compareBy(
+                    { it.pinyin?.firstOrNull()?.isUpperCase() == true },
+                    { it.freq_rank == null },
+                    { it.freq_rank },
+                    { -parseSenses(it.defs).size },
+                    { it.id },
+                ),
+            )
+            val meant = word.pinyin?.let { written ->
+                all.filter { samePinyin(written, it.pinyin.orEmpty()) }
+                    .ifEmpty { all.filter { samePinyinIgnoringTones(written, it.pinyin.orEmpty()) } }
+            }.orEmpty().ifEmpty { all }
+            itemSummaries(meant.map { StudyItem.word(it.id) })
         }
     }
 

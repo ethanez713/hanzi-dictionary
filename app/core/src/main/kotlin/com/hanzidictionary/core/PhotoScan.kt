@@ -102,7 +102,7 @@ fun hanziRun(text: String): List<String> {
     return out
 }
 
-private fun isCjkIdeograph(cp: Int): Boolean =
+internal fun isCjkIdeograph(cp: Int): Boolean =
     cp in 0x4E00..0x9FFF ||    // CJK Unified Ideographs
         cp in 0x3400..0x4DBF ||   // Extension A
         cp in 0x20000..0x2A6DF || // Extension B

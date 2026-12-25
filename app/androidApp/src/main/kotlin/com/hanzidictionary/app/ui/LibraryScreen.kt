@@ -97,6 +97,7 @@ fun LibraryScreen(
     onOpenArchive: () -> Unit,
     onOpenFinalCheck: () -> Unit,
     onEditList: (Long) -> Unit,
+    onAddFromLesson: () -> Unit,
     reloadToken: Int = 0,
 ) {
     val context = LocalContext.current
@@ -264,6 +265,13 @@ fun LibraryScreen(
                     HorizontalDivider(color = eth.inkRule)
                 }
             }
+
+            PoolRow(
+                label = "Add words from a lesson",
+                sublabel = "Paste what an AI chat taught you",
+                onClick = onAddFromLesson,
+            )
+            HorizontalDivider(color = eth.inkRule)
 
             // Everything pooled
             PoolRow(

@@ -250,6 +250,9 @@ LIMIT :limit OFFSET :offset;
 wordsByIds:
 SELECT * FROM word WHERE id IN :ids;
 
+wordsWritten:
+SELECT * FROM word WHERE simp IN :texts OR trad IN :texts;
+
 sentencesForWord:
 SELECT zh, en FROM sentence WHERE simp = :simp AND shown = 1 LIMIT :limit;
 

@@ -40,7 +40,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,9 +51,11 @@ import com.hanzidictionary.app.widget.PracticeWidgetUpdater
 import com.hanzidictionary.core.CardState
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.ItemSummary
+import com.hanzidictionary.core.LESSON_EXPORT_WORDS
 import com.hanzidictionary.core.Mastery
 import com.hanzidictionary.core.MasteryLevel
 import com.hanzidictionary.core.StudyItem
+import com.hanzidictionary.core.lessonPrompt
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -108,6 +112,7 @@ fun ListDetailScreen(
     val app = context.applicationContext as HanziApp
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val clipboard = LocalClipboardManager.current
 
     var refresh by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
@@ -201,6 +206,14 @@ fun ListDetailScreen(
         }
     }
 
+    fun copyForLesson(items: List<ItemSummary>) {
+        val count = minOf(items.size, LESSON_EXPORT_WORDS)
+        clipboard.setText(AnnotatedString(lessonPrompt(items)))
+        scope.launch {
+            snackbar.snack("Copied ${if (count == 1) "1 word" else "$count words"}. Paste into any AI chat.")
+        }
+    }
+
     val sortedLearning = when (sort) {
         ListSort.RECENT -> learning.sortedByDescending { addedAt[it.item.itemId] ?: 0L }
         ListSort.OLDEST -> learning.sortedBy { addedAt[it.item.itemId] ?: 0L }
@@ -268,6 +281,11 @@ fun ListDetailScreen(
                                 onClick = { menuOpen = false; editing = true },
                             )
                             DropdownMenuItem(
+                                text = { Text("Copy for a lesson") },
+                                enabled = shownLearning.isNotEmpty(),
+                                onClick = { menuOpen = false; copyForLesson(shownLearning) },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Rename") },
                                 onClick = { menuOpen = false; renaming = true },
                             )
@@ -307,6 +325,10 @@ fun ListDetailScreen(
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    TextButton(
+                        enabled = selectedCount > 0,
+                        onClick = { copyForLesson(selectedLearning + selectedArchived) },
+                    ) { Text("Copy") }
                 }
             }
         },

@@ -38,6 +38,8 @@ the pipeline in this repo builds out of open datasets.
   in place.
 - **Photo capture.** On-device text recognition reads new photos and queues the
   characters it finds, most common first.
+- **Lessons with any AI chat.** Copy a list out with instructions the chat can follow; it
+  answers with a link that opens the new words here, and you pick which ones to keep.
 - **Lists.** Group what you are learning, with HSK levels built in. A character in three
   lists still has one memory.
 - **Offline and private.** No account, and the app makes no network calls of its own. Your

@@ -35,6 +35,7 @@ import com.hanzidictionary.core.UserRepository
 import com.hanzidictionary.core.decodeDeckSource
 import com.hanzidictionary.core.encoded
 import com.hanzidictionary.core.hanziRun
+import com.hanzidictionary.core.hasLessonLink
 import com.hanzidictionary.core.glyphIdOfChar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,6 +67,9 @@ private sealed interface AppOverlay {
      */
     data class Triage(val batch: Int?) : AppOverlay
 
+    /** Words from an AI lesson, to look over; blank [text] asks for a paste. */
+    data class Lesson(val text: String) : AppOverlay
+
     /** Retirement candidates, then a spot-check of the archive. */
     data object FinalCheck : AppOverlay
 }
@@ -80,6 +84,7 @@ private val AppOverlaySaver = Saver<AppOverlay?, String>(
             AppOverlay.Archive -> "archive"
             AppOverlay.FinalCheck -> "final"
             is AppOverlay.ListEdit -> "list:${overlay.listId}"
+            is AppOverlay.Lesson -> "lesson:${overlay.text}"
             is AppOverlay.Triage -> "triage:${overlay.batch ?: ""}"
         }
     },
@@ -90,6 +95,7 @@ private val AppOverlaySaver = Saver<AppOverlay?, String>(
             "archive" -> AppOverlay.Archive
             "final" -> AppOverlay.FinalCheck
             "list" -> value.toLongOrNull()?.let { AppOverlay.ListEdit(it) }
+            "lesson" -> AppOverlay.Lesson(value)
             "triage" -> AppOverlay.Triage(value.toIntOrNull())
             else -> null
         }
@@ -201,6 +207,11 @@ fun AppRoot(
         if (sharedText != null) {
             val hanzi = hanziRun(sharedText)
             when {
+                hasLessonLink(sharedText) -> {
+                    dictLookupStack.dismiss()
+                    studyLookupStack.dismiss()
+                    overlay = AppOverlay.Lesson(sharedText)
+                }
                 hanzi.size == 1 -> {
                     val gid = glyphIdOfChar(hanzi[0])
                     // An arriving intent wins: it closes whatever overlay was up and starts a
@@ -388,6 +399,7 @@ fun AppRoot(
                             onOpenArchive = { overlay = AppOverlay.Archive },
                             onOpenFinalCheck = { overlay = AppOverlay.FinalCheck },
                             onEditList = { listId -> overlay = AppOverlay.ListEdit(listId) },
+                            onAddFromLesson = { overlay = AppOverlay.Lesson("") },
                             reloadToken = libraryReload,
                         )
                     }
@@ -414,6 +426,7 @@ fun AppRoot(
                 },
                 onBack = ::closeOverlay,
             )
+        is AppOverlay.Lesson -> LessonScreen(initialText = o.text, onBack = ::closeOverlay)
         is AppOverlay.Triage ->
             TriageScreen(
                 repository = repository,

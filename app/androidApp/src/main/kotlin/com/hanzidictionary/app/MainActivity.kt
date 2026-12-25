@@ -158,12 +158,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun extractSharedText(intent: Intent?): String? =
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+    private fun extractSharedText(intent: Intent?): String? = when {
+        intent?.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
             intent.getStringExtra(Intent.EXTRA_TEXT)
-        } else {
-            null
-        }
+        intent?.action == Intent.ACTION_VIEW -> intent.dataString
+        else -> null
+    }
 
     private fun extractWidgetItem(intent: Intent?): StudyItem? {
         val itemId = intent?.getStringExtra(PracticeWidgetProvider.EXTRA_PRACTICE_ITEM) ?: return null
