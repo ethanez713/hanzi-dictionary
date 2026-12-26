@@ -125,8 +125,8 @@ fun SettingsScreen(
                         checkedThumbColor = eth.knob,
                         checkedTrackColor = eth.accent,
                         uncheckedThumbColor = eth.knob,
-                        uncheckedTrackColor = eth.ink200,
-                        uncheckedBorderColor = eth.borderDefault,
+                        uncheckedTrackColor = eth.borderStrong,
+                        uncheckedBorderColor = eth.borderStrong,
                     ),
                 )
             }
@@ -213,8 +213,8 @@ private fun RemindersSection(settings: AppSettings, eth: EthanColors) {
                 checkedThumbColor = eth.knob,
                 checkedTrackColor = eth.accent,
                 uncheckedThumbColor = eth.knob,
-                uncheckedTrackColor = eth.ink200,
-                uncheckedBorderColor = eth.borderDefault,
+                uncheckedTrackColor = eth.borderStrong,
+                uncheckedBorderColor = eth.borderStrong,
             ),
         )
     }
@@ -231,8 +231,8 @@ private fun RemindersSection(settings: AppSettings, eth: EthanColors) {
                 checkedThumbColor = eth.knob,
                 checkedTrackColor = eth.accent,
                 uncheckedThumbColor = eth.knob,
-                uncheckedTrackColor = eth.ink200,
-                uncheckedBorderColor = eth.borderDefault,
+                uncheckedTrackColor = eth.borderStrong,
+                uncheckedBorderColor = eth.borderStrong,
             ),
         )
     }
