@@ -378,7 +378,7 @@ private fun formationOf(p: CharacterPage): String? =
         ?.ifEmpty { null }
 
 @Composable
-private fun Senses(senses: List<String>) {
+internal fun Senses(senses: List<String>) {
     if (senses.size < 2) return
     var all by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {

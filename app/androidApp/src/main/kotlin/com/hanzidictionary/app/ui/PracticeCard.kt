@@ -51,6 +51,7 @@ import com.hanzidictionary.core.otherScript
 internal data class CardBack(
     val pinyin: String?,
     val gloss: String?,
+    val senses: List<String>,
     val components: List<CharacterPart>,
     val wordsLabel: String,
     val words: List<BackWord>,
@@ -62,6 +63,8 @@ internal data class CardBack(
     val otherIsTraditional: Boolean = true,
 )
 
+private fun headOfSenses(senses: List<String>) = senses.take(2).joinToString("; ").ifEmpty { null }
+
 /** One line in the card's word list. */
 internal data class BackWord(val text: String, val pinyin: String?, val gloss: String?)
 
@@ -70,7 +73,8 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
         repository.wordPage(item.itemId)?.let { w ->
             CardBack(
                 pinyin = w.pinyin,
-                gloss = w.senses.take(3).joinToString("; "),
+                gloss = headOfSenses(w.senses),
+                senses = w.senses,
                 components = emptyList(),
                 wordsLabel = "Made of",
                 words = w.chars.filter { it.char in w.simp }.map { BackWord(it.char, w.syllableOf(it.char), it.definition?.let(::shortGloss)) },
@@ -87,7 +91,8 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                     .distinctBy { it.value }
                     .joinToString("  ") { it.value }
                     .ifBlank { null },
-                gloss = c.headlineGloss,
+                gloss = headOfSenses(c.modernSenses) ?: c.definition,
+                senses = c.modernSenses,
                 components = c.breakdown.mapNotNull { b ->
                     b.displayChar?.let { ch ->
                         CharacterPart(
@@ -289,7 +294,7 @@ internal fun CheckCard(
         tapLabel = if (revealed) "Hide the answer" else "Show the answer",
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         note = note,
-        answer = { AnswerHead(summary.text, summary.pinyin, summary.gloss, tts) },
+        answer = { AnswerHead(summary.text, summary.pinyin, back?.gloss ?: summary.gloss, tts) },
         below = { back?.let { CardBands(it, tts) } },
     )
 }
@@ -299,6 +304,7 @@ private fun CardBands(back: CardBack, tts: MandarinTts) {
     if (back.components.isNotEmpty()) {
         PartTiles(back.components.take(SHOWN_PARTS), Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp))
     }
+    key(back.speakText) { Senses(back.senses) }
     if (back.words.isNotEmpty()) {
         BandTitle(back.wordsLabel, inset = 12.dp)
         for (word in back.words) WordRow(word.text, word.pinyin, word.gloss)
