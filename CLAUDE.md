@@ -104,7 +104,7 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   "N left" is the only status there, and nothing on a card ever says new, due or ahead. Streak,
   goal, heatmap and mastery belong to the Library.
 - **The background is one solid colour.** No grain, mottling, gradient or vignette, however faint:
-  texture behind text distracts the reader. The paper is in the colour, the ink and the frame.
+  texture behind text distracts the reader. The paper is in the colours alone.
 
 ## Conventions & patterns (match these)
 
@@ -130,8 +130,8 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   tab's lookup sheet, which covers the tab and carries its own trail and a way back to the suspended card.
   System back pops a trail level, then dismisses the sheet — it never leaves the tab. A
   surface that needs the whole screen is an `AppOverlay`, not a fourth tab.
-- **The practice card uses structure, not headings.** Its front is the character alone in a
-  double-ruled frame. On the flip the character shrinks into the top corner and the answer comes up
+- **The practice card uses structure, not headings.** Its front is the character alone on
+  a plain panel, with no ornamental border. On the flip the character shrinks into the top corner and the answer comes up
   around it (`FlipLeaf`), then bands split by hairlines: components, words, sentences. Don't add
   section labels. The back scrolls and is meant to fill: `CARD_WORDS`/`CARD_SENTENCE_LIMIT` cap
   what a dense character can pour out rather than setting a target, and dead space under a

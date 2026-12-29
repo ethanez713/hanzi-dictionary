@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -112,13 +113,12 @@ internal const val SHOWN_PARTS = 4
  * how much a common character (的, 一) can pour out, not a target every card reaches. */
 internal const val CARD_WORDS = 24L
 
-/** The study card's page: paper inside a double-ruled frame. */
+/** The study card's page: a panel that is opaque, so nothing shows through it during a swipe. */
 @Composable
 fun Leaf(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = Ink.colors
     Box(
-        modifier.border(2.dp, colors.ink).background(colors.paper).background(colors.panel)
-            .padding(5.dp).border(1.dp, colors.ink).padding(1.dp),
+        modifier.clip(PanelShape).background(colors.paper).background(colors.panel).border(1.dp, colors.line, PanelShape),
     ) { content() }
 }
 
