@@ -55,6 +55,30 @@ class StudyFixesTest {
     }
 
     @Test
+    fun undoingAGradePutsBackTheScheduleAndTheHistory() {
+        val first = study.gradeUndoably(hao, Rating.GOOD, now = now)
+        val second = study.gradeUndoably(hao, Rating.AGAIN, now = now + 3 * DAY_MS)
+
+        assertTrue(study.undoGrade(second))
+        assertEquals(first.after, study.cardState(hao.itemId))
+        assertEquals(1, study.reviewHistory(listOf(hao.itemId)).getValue(hao.itemId).size)
+
+        assertTrue(study.undoGrade(first))
+        assertNull(study.cardState(hao.itemId), "a card first seen in this grade is new again")
+        assertTrue(study.reviewHistory(listOf(hao.itemId))[hao.itemId].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aGradeOvertakenElsewhereIsNotUndone() {
+        val here = study.gradeUndoably(hao, Rating.AGAIN, now = now)
+        val widget = study.grade(hao, Rating.GOOD, origin = "widget", now = now + 60_000)
+
+        assertFalse(study.undoGrade(here))
+        assertEquals(widget, study.cardState(hao.itemId))
+        assertEquals(2, study.reviewHistory(listOf(hao.itemId)).getValue(hao.itemId).size)
+    }
+
+    @Test
     fun addIfAbsentSaysWhetherItAdded() {
         val list = study.createList("Saved", now)
         assertTrue(study.addToListIfAbsent(list, hao, now))

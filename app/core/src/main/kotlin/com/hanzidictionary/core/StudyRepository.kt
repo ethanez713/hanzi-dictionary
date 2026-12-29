@@ -54,6 +54,9 @@ data class DeckEntry(val item: StudyItem, val card: CardState?, val bucket: Deck
  * leave it archived. */
 data class ArchiveUndo(val item: StudyItem, val card: CardState?, val wasKnown: Boolean, val knownAddedAt: Long)
 
+/** What a grade replaced; [before] is null for an item that had never been graded. */
+data class GradeUndo(val item: StudyItem, val before: CardState?, val after: CardState, val reviewRowId: Long)
+
 /** Where a practice deck's candidates come from. Real lists and the pooled "everything"
  * resolve entirely inside this repository; the HSK/series/encountered sources need the
  * content pack, so the caller resolves those to candidate ids first. */
@@ -263,16 +266,33 @@ class StudyRepository(
         origin: String = ORIGIN_APP,
         now: Long = System.currentTimeMillis(),
         revealMs: Long? = null,
-    ): CardState {
+    ): CardState = gradeUndoably(item, rating, origin, now, revealMs).after
+
+    fun gradeUndoably(
+        item: StudyItem,
+        rating: Rating,
+        origin: String = ORIGIN_APP,
+        now: Long = System.currentTimeMillis(),
+        revealMs: Long? = null,
+    ): GradeUndo {
         // Read inside the transaction: two grades of one card racing (a double tap on a
         // widget gutter) must each build on the other, not both on the same "before".
         return q.transactionWithResult {
-            val before = cardState(item.itemId) ?: CardState(item.itemId, item.kind, due = now)
+            val stored = cardState(item.itemId)
+            val before = stored ?: CardState(item.itemId, item.kind, due = now)
             val after = fsrs.review(before, rating, now)
             persistCard(after)
-            persistReview(item.itemId, rating, before, after, origin, now, revealMs)
-            after
+            val rowId = persistReview(item.itemId, rating, before, after, origin, now, revealMs)
+            GradeUndo(item, before = stored, after = after, reviewRowId = rowId)
         }
+    }
+
+    /** False when the item has been graded or archived since, so there is nothing safe to put back. */
+    fun undoGrade(undo: GradeUndo): Boolean = q.transactionWithResult {
+        if (cardState(undo.item.itemId) != undo.after) return@transactionWithResult false
+        q.deleteReviewRow(undo.reviewRowId)
+        if (undo.before != null) persistCard(undo.before) else q.deleteCardState(undo.item.itemId)
+        true
     }
 
     /** Past gradings of [itemIds], oldest first, for [masteryOf]. */
