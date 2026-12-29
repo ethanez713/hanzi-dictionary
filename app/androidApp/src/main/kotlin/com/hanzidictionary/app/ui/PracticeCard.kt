@@ -140,14 +140,15 @@ fun FlipLeaf(
     modifier: Modifier = Modifier,
     note: String? = null,
     answer: @Composable () -> Unit,
-    below: @Composable (settled: Boolean) -> Unit = {},
+    below: @Composable (landed: () -> Boolean) -> Unit = {},
 ) = key(cardKey) {
     val flip = remember { Animatable(if (revealed) 1f else 0f) }
-    // Composing a long list mid-turn drops frames, so [below] holds it back until the card lands.
-    var settled by remember { mutableStateOf(revealed) }
+    // Composing a long list mid-turn drops frames, so both faces are laid out at the deal and the
+    // turn only chooses which one to place.
+    var landed by remember { mutableStateOf(revealed) }
     LaunchedEffect(revealed) {
         flip.animateTo(if (revealed) 1f else 0f, tween(FLIP_MS))
-        settled = revealed
+        landed = revealed
     }
     val quiet = remember { MutableInteractionSource() }
     val showingBack by remember { derivedStateOf { flip.value >= 0.5f } }
@@ -163,22 +164,19 @@ fun FlipLeaf(
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 if (text == null) return@BoxWithConstraints
                 val single = isSingleHan(text)
-                if (showingBack) {
-                    val size = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(CORNER_X, CORNER_Y),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CardText(text, size, parts = true)
-                            Box(Modifier.weight(1f)) { answer() }
-                        }
-                        below(settled)
+                val frontSize = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
+                val backSize = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
+                CardText(text, frontSize, parts = false, Modifier.align(Alignment.Center).placedWhen { !showingBack })
+                Column(Modifier.fillMaxSize().placedWhen { showingBack }.verticalScroll(rememberScrollState())) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(CORNER_X, CORNER_Y),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CardText(text, backSize, parts = true)
+                        Box(Modifier.weight(1f)) { answer() }
                     }
-                } else {
-                    val size = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
-                    CardText(text, size, parts = false, Modifier.align(Alignment.Center))
+                    below { landed }
                 }
             }
             note?.let {
@@ -189,6 +187,12 @@ fun FlipLeaf(
             }
         }
     }
+}
+
+/** Measured either way, but drawn, touchable and read aloud only while [shown]. */
+private fun Modifier.placedWhen(shown: () -> Boolean) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { if (shown()) placeable.place(0, 0) }
 }
 
 private const val FLIP_MS = 320
@@ -252,7 +256,7 @@ internal fun PracticeCard(
             ) { back?.let { ScriptFormsLine(it.otherIsTraditional, it.otherForms) } }
         },
     ) {
-        if (back != null) CardBands(back, tts, settled = it)
+        if (back != null) CardBands(back, tts, landed = it)
     }
 }
 
@@ -285,25 +289,26 @@ internal fun CheckCard(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         note = note,
         answer = { AnswerHead(summary.text, summary.pinyin, gloss = null, tts, note = missingSensesNote(back)) },
-        below = { settled -> back?.let { CardBands(it, tts, settled) } },
+        below = { landed -> back?.let { CardBands(it, tts, landed) } },
     )
 }
 
 private fun missingSensesNote(back: CardBack?) = if (back?.senses?.isEmpty() == true) "No English gloss" else null
 
 @Composable
-private fun CardBands(back: CardBack, tts: MandarinTts, settled: Boolean) {
+private fun CardBands(back: CardBack, tts: MandarinTts, landed: () -> Boolean) {
     if (back.components.isNotEmpty()) {
         PartTiles(back.components.take(SHOWN_PARTS), Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp))
     }
     key(back.speakText) { Senses(back.senses, listSingle = true) }
-    if (!settled) return
-    if (back.words.isNotEmpty()) {
-        BandTitle(back.wordsLabel, inset = 12.dp)
-        for (word in back.words) WordRow(word.text, word.pinyin, word.gloss)
-    }
-    if (back.sentences.isNotEmpty()) {
-        BandTitle("Sentences", inset = 12.dp)
-        for (sentence in back.sentences) SentenceRow(sentence, back.speakText, tts)
+    Column(Modifier.placedWhen(landed)) {
+        if (back.words.isNotEmpty()) {
+            BandTitle(back.wordsLabel, inset = 12.dp)
+            for (word in back.words) WordRow(word.text, word.pinyin, word.gloss)
+        }
+        if (back.sentences.isNotEmpty()) {
+            BandTitle("Sentences", inset = 12.dp)
+            for (sentence in back.sentences) SentenceRow(sentence, back.speakText, tts)
+        }
     }
 }
