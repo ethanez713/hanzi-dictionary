@@ -206,7 +206,7 @@ fun nextNudgeSession(
 fun nudgeTitle(dueCount: Int): String = if (dueCount <= 1) "1 card" else "$dueCount cards"
 
 /** The evening streak reminder's headline. */
-fun streakNudgeTitle(streakDays: Int): String = "$streakDays-day streak, nothing studied today"
+fun streakNudgeTitle(streakDays: Int): String = "$streakDays-day streak"
 
 /** Closing line once the session's deck is clear. A zero streak is left out, so a first day
  * doesn't claim a run. */

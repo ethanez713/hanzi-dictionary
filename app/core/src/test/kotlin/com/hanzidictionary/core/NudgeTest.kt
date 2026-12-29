@@ -254,7 +254,7 @@ class NudgeTest {
     fun theTitleCountsTheCards() {
         assertEquals("1 card", nudgeTitle(1))
         assertEquals("7 cards", nudgeTitle(7))
-        assertEquals("6-day streak, nothing studied today", streakNudgeTitle(6))
+        assertEquals("6-day streak", streakNudgeTitle(6))
     }
 
     @Test
