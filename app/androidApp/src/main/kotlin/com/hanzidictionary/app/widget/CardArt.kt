@@ -48,6 +48,16 @@ internal class CardArt(private val context: Context) {
     fun line(text: String, face: Face, sizeSp: Float, maxWidthDp: Float): Bitmap =
         paragraph(text, face, sizeSp, maxWidthDp, maxLines = 1)
 
+    /** [text] whole on one line, drawn down to three fifths of [sizeSp] to fit before any is cut. */
+    fun fittedLine(text: String, face: Face, sizeSp: Float, maxWidthDp: Float): Bitmap {
+        val paint = TextPaint().apply {
+            typeface = typeface(context, face)
+            textSize = sizeSp * fontScale * scale
+        }
+        val fit = (maxWidthDp * scale - 1f) / paint.measureText(text)
+        return line(text, face, sizeSp * fit.coerceIn(0.6f, 1f), maxWidthDp)
+    }
+
     /** [text] wrapped to [maxWidthDp] over at most [maxLines] lines, the last one ellipsized. */
     fun paragraph(text: String, face: Face, sizeSp: Float, maxWidthDp: Float, maxLines: Int): Bitmap {
         val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {

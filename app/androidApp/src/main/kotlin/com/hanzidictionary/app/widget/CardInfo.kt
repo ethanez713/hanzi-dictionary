@@ -14,7 +14,7 @@ internal const val ANSWER_SEPARATOR = "  "
  */
 internal fun cardInfo(app: HanziApp, item: StudyItem): WidgetCardInfo? {
     val summary = app.repository.itemSummaries(listOf(item)).firstOrNull() ?: return null
-    val answer = listOfNotNull(summary.pinyin, summary.gloss?.take(48))
+    val answer = listOfNotNull(summary.pinyin, summary.gloss?.substringBefore("; CL:")?.take(48))
         .joinToString(ANSWER_SEPARATOR)
         .ifBlank { summary.text }
     return WidgetCardInfo(item, summary.text, answer)

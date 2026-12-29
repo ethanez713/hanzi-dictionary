@@ -9,8 +9,8 @@
     android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="10dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="8dp">
 
     <LinearLayout
         android:id="@+id/zone_card"
@@ -21,8 +21,10 @@
         android:orientation="horizontal">
 
         <FrameLayout
+            android:id="@+id/widget_character"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp">
 
             <ImageView
                 android:id="@+id/widget_glyph"
@@ -44,7 +46,6 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -67,8 +68,8 @@
 
     <LinearLayout
         android:id="@+id/zone_miss"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
         android:layout_marginStart="0dp"
         android:background="@drawable/notif_zone_miss"
         android:contentDescription="Again, didn't know it"
@@ -85,9 +86,9 @@
 
     <LinearLayout
         android:id="@+id/zone_knew"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
-        android:layout_marginStart="6dp"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginStart="4dp"
         android:background="@drawable/notif_zone_knew"
         android:contentDescription="Knew it"
         android:gravity="center"

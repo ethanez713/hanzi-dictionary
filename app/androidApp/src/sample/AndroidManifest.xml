@@ -10,6 +10,7 @@
         <activity
             android:name=".sample.SampleActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.HanziDictionary" />
     </application>
 </manifest>

@@ -2,20 +2,28 @@ package com.hanzidictionary.app.sample
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.view.View
+import android.widget.LinearLayout
 import com.hanzidictionary.app.MainActivity
+import com.hanzidictionary.app.R
 import com.hanzidictionary.app.nudge.NudgeNotifier
 import com.hanzidictionary.app.nudge.NudgeScheduler
 import com.hanzidictionary.app.nudge.NudgeStore
 import com.hanzidictionary.app.nudge.nudgeDeck
+import com.hanzidictionary.app.widget.PracticeWidgetProvider
 import com.hanzidictionary.app.widget.PracticeWidgetUpdater
+import com.hanzidictionary.app.widget.cardInfo
 import com.hanzidictionary.core.DeckBucket
 import com.hanzidictionary.core.LessonWord
 import com.hanzidictionary.core.NudgeGraded
 import com.hanzidictionary.core.NudgeSession
 import com.hanzidictionary.core.Rating
 import com.hanzidictionary.core.StudyItem
+import com.hanzidictionary.core.WidgetState
 import com.hanzidictionary.core.glyphIdOfChar
+import com.hanzidictionary.core.widgetView
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
@@ -24,8 +32,9 @@ import kotlin.random.Random
  *
  *     am start -n com.hanzidictionary.app.sample/com.hanzidictionary.app.sample.SampleActivity --es seed full
  *
- * `seed`: full | empty | done (nothing due) | thin (few new words) | milestone.
+ * `seed`: full | empty | done (nothing due) | thin (few new words).
  * `remind`: card | streak | done. `signs`: true puts invented photos in front of the scanner.
+ * `widgets`: true lays the home-screen widget out at several sizes, under its picker preview.
  */
 class SampleActivity : Activity() {
     private val app get() = application as SampleApp
@@ -35,12 +44,39 @@ class SampleActivity : Activity() {
         val seed = intent.getStringExtra("seed")
         val remind = intent.getStringExtra("remind")
         val signs = intent.getBooleanExtra("signs", false)
+        if (intent.getBooleanExtra("widgets", false)) return showWidgets()
         thread {
             seed?.let { clear(); seed(it) }
             if (signs) app.signsTakenAt = System.currentTimeMillis()
             if (remind != null) remind(remind) else startActivity(Intent(this, MainActivity::class.java))
             PracticeWidgetUpdater.refresh(this)
             finish()
+        }
+    }
+
+    private fun showWidgets() {
+        val density = resources.displayMetrics.density
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.GRAY)
+            setPadding(0, (40 * density).toInt(), 0, 0)
+        }
+        setContentView(page)
+        fun place(view: View, width: Int, height: Int) = page.addView(
+            view,
+            LinearLayout.LayoutParams((width * density).toInt(), (height * density).toInt()).apply { bottomMargin = (4 * density).toInt() },
+        )
+        place(layoutInflater.inflate(R.layout.widget_preview, page, false), 250, 80)
+        thread {
+            val cards = listOf("请", "号码", "红绿灯").mapNotNull { text -> itemFor(text)?.let { cardInfo(app, it) } }
+            runOnUiThread {
+                for ((width, state) in listOf(250 to WidgetState(null)) +
+                    cards.flatMap { listOf(250 to WidgetState(it), 250 to WidgetState(it, revealed = true)) } +
+                    listOf(180 to WidgetState(cards[1], revealed = true), 380 to WidgetState(cards[2], revealed = true))
+                ) {
+                    place(PracticeWidgetProvider.drawn(this, width, 80, widgetView(state), state).apply(this, page), width, 80)
+                }
+            }
         }
     }
 
@@ -53,6 +89,7 @@ class SampleActivity : Activity() {
         }
         app.signsTakenAt = 0L
         app.practiceCardPin = null
+        app.studyHistory.clear()
         app.userRepository.setLastScanTimestamp(System.currentTimeMillis())
     }
 

@@ -201,9 +201,11 @@ class PracticeWidgetProvider : AppWidgetProvider() {
         }
 
         private fun render(context: Context, widgetId: Int, state: WidgetState) {
+            val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: 70
             val view = widgetView(state)
-            val views = RemoteViews(context.packageName, R.layout.widget_practice)
-            draw(context, widgetId, views, view, state)
+            val views = drawn(context, width, height, view, state)
 
             val shown = state.card?.item?.itemId
             views.setOnClickPendingIntent(R.id.zone_miss, gradeIntent(context, widgetId, Rating.AGAIN, shown))
@@ -216,36 +218,48 @@ class PracticeWidgetProvider : AppWidgetProvider() {
             AppWidgetManager.getInstance(context).updateAppWidget(widgetId, views)
         }
 
-        private fun draw(context: Context, widgetId: Int, views: RemoteViews, view: WidgetView, state: WidgetState) {
+        /** The widget [width] by [height] dp, before its taps are bound. */
+        fun drawn(context: Context, width: Int, height: Int, view: WidgetView, state: WidgetState): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_practice)
             val art = CardArt(context)
-            val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
             val inner = width - MARKS_DP
-            val glyphWidth = if (view.glyph.length == 1) GLYPH_DP else min(view.glyph.length * 34f, inner * 0.5f)
+            val perChar = if (state.revealed) 22f else 34f
+            val glyphWidth = if (view.glyph.length == 1) GLYPH_DP else min(view.glyph.length * perChar, inner * 0.55f)
+            // Revealed, the answer is what is being read: a character that squeezes it gives way.
+            val answerOnly = state.revealed && inner - glyphWidth - GAP_DP < (if (view.glyph.length == 1) CHARACTER_ANSWER_DP else WORD_ANSWER_DP)
+            val beside = if (answerOnly) inner else (inner - glyphWidth - GAP_DP).coerceAtLeast(40f)
+
+            views.setViewVisibility(R.id.widget_character, if (answerOnly) View.GONE else View.VISIBLE)
             views.setArt(context, R.id.widget_glyph, art.glyph(view.glyph, glyphWidth, GLYPH_DP), R.color.nudge_ink, view.glyph)
             // Red marks the meaning part, which is part of the answer.
             val meaning = if (state.revealed) art.meaningOver(view.glyph, glyphWidth, GLYPH_DP) else null
             views.setViewVisibility(R.id.widget_glyph_meaning, if (meaning != null) View.VISIBLE else View.GONE)
             if (meaning != null) views.setArt(context, R.id.widget_glyph_meaning, meaning, R.color.nudge_meaning)
 
-            val beside = (inner - glyphWidth - 12f).coerceAtLeast(40f)
             val (pinyin, gloss) = if (state.revealed && ANSWER_SEPARATOR in view.detail) {
                 view.detail.substringBefore(ANSWER_SEPARATOR) to view.detail.substringAfter(ANSWER_SEPARATOR)
             } else {
                 null to view.detail
             }
             views.setViewVisibility(R.id.widget_pinyin, if (pinyin != null) View.VISIBLE else View.GONE)
-            if (pinyin != null) views.setArt(context, R.id.widget_pinyin, art.line(pinyin, Face.HEADING, 20f, beside), R.color.nudge_pinyin, pinyin)
+            if (pinyin != null) views.setArt(context, R.id.widget_pinyin, art.fittedLine(pinyin, Face.HEADING, 20f, beside), R.color.nudge_pinyin, pinyin)
             views.setArt(
-                context, R.id.widget_gloss, art.paragraph(gloss, Face.SANS, 14f, beside, maxLines = 2),
+                context, R.id.widget_gloss, art.paragraph(gloss, Face.SANS, 13f, beside, maxLines = if (height >= TALL_DP) 3 else 2),
                 if (state.revealed) R.color.nudge_ink else R.color.nudge_text_muted, gloss,
             )
+            return views
         }
 
         private const val GLYPH_DP = 54f
 
         /** The two marks, their gap and the widget's own padding. */
-        private const val MARKS_DP = 122f
+        private const val MARKS_DP = 106f
+        private const val GAP_DP = 10f
+
+        /** Narrowest a revealed answer may get beside its text; a word's reading is longer. */
+        private const val CHARACTER_ANSWER_DP = 40f
+        private const val WORD_ANSWER_DP = 80f
+        private const val TALL_DP = 95
 
         private fun flipIntent(context: Context, widgetId: Int): PendingIntent {
             val intent = Intent(context, PracticeWidgetProvider::class.java).apply {
