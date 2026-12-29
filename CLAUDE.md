@@ -131,8 +131,9 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   System back pops a trail level, then dismisses the sheet — it never leaves the tab. A
   surface that needs the whole screen is an `AppOverlay`, not a fourth tab.
 - **The practice card uses structure, not headings.** Its front is the character alone on
-  a plain panel, with no ornamental border. On the flip the character shrinks into the top corner and the answer comes up
-  around it (`FlipLeaf`), then bands split by hairlines: components, words, sentences. Don't add
+  a plain panel, with no ornamental border. The card turns over like a physical one
+  (`FlipLeaf`): the back has the character small in the top corner beside the answer, then bands split
+  by hairlines: components, senses, words, sentences. Don't add
   section labels. The back scrolls and is meant to fill: `CARD_WORDS`/`CARD_SENTENCE_LIMIT` cap
   what a dense character can pour out rather than setting a target, and dead space under a
   truncated card is a bug.

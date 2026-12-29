@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -30,15 +31,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.min
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.HanziRepository
@@ -131,8 +129,8 @@ fun Leaf(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 /**
- * A card that turns over in place: the character fills the front, then shrinks into the corner as
- * its answer comes up around it. [cardKey] is the deal, so the next card starts from its own front.
+ * A card that turns over in place: the character alone on the front, and on the back
+ * small in the corner beside its answer. [cardKey] is the deal, so the next card starts from its own front.
  * [note] stays at the foot on both sides.
  */
 @Composable
@@ -150,46 +148,35 @@ fun FlipLeaf(
     val flip = remember { Animatable(if (revealed) 1f else 0f) }
     LaunchedEffect(revealed) { flip.animateTo(if (revealed) 1f else 0f, tween(FLIP_MS)) }
     val quiet = remember { MutableInteractionSource() }
+    val showingBack by remember { derivedStateOf { flip.value >= 0.5f } }
+    // The back face is drawn from a quarter turn the other way, so it never appears mirrored.
+    val turning = Modifier.graphicsLayer {
+        val t = flip.value
+        rotationY = 180f * if (t < 0.5f) t else t - 1f
+        cameraDistance = 16f * density
+    }
 
-    Leaf(modifier.clickable(quiet, indication = null, onClickLabel = tapLabel, onClick = onTap)) {
+    Leaf(modifier.then(turning).clickable(quiet, indication = null, onClickLabel = tapLabel, onClick = onTap)) {
         Column(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 if (text == null) return@BoxWithConstraints
                 val single = isSingleHan(text)
-                val front = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
-                val back = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
-                val frontWidth = if (single) front else front * text.length
-                val turned = flip.value == 1f
-
-                if (flip.value > 0f) {
-                    Column(
-                        Modifier.fillMaxSize().alpha(flip.value).verticalScroll(rememberScrollState()),
-                    ) {
+                if (showingBack) {
+                    val size = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Row(
                             Modifier.fillMaxWidth().padding(CORNER_X, CORNER_Y),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CardText(text, back, parts = true, Modifier.alpha(if (turned) 1f else 0f))
+                            CardText(text, size, parts = true)
                             Box(Modifier.weight(1f)) { answer() }
                         }
                         below()
                     }
-                }
-                if (!turned) {
-                    val centreX = (maxWidth - frontWidth) / 2
-                    val centreY = (maxHeight - front) / 2
-                    CardText(
-                        text, front, parts = flip.value > 0f,
-                        Modifier.graphicsLayer {
-                            val t = flip.value
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            scaleX = 1f + (back / front - 1f) * t
-                            scaleY = scaleX
-                            translationX = lerp(centreX, CORNER_X, t).toPx()
-                            translationY = lerp(centreY, CORNER_Y, t).toPx()
-                        },
-                    )
+                } else {
+                    val size = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
+                    CardText(text, size, parts = false, Modifier.align(Alignment.Center))
                 }
             }
             note?.let {
@@ -202,7 +189,7 @@ fun FlipLeaf(
     }
 }
 
-private const val FLIP_MS = 200
+private const val FLIP_MS = 320
 private val FRONT_GLYPH = 300.dp
 private val BACK_GLYPH = 104.dp
 private val BACK_WORD = 48.dp
