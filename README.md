@@ -72,12 +72,8 @@ the pipeline in this repo builds out of open datasets.
   </tr>
 </table>
 
-The lists and study history above are demo data: three invented lists, with a month of
-reviews simulated by py-fsrs. The photo finds come from four openly licensed photos:
-["Chinese menu"](https://commons.wikimedia.org/w/index.php?curid=165202870) by Roland Tanglao (CC0),
-["A No Smoking Sign That Means Business"](https://www.flickr.com/photos/47038415@N00/306250135) by Augapfel,
-["Directions at JiShuiTan Subway"](https://www.flickr.com/photos/29509789@N00/136175286) by ianholton, and
-["Restaurant Sign Engrish"](https://www.flickr.com/photos/88175021@N00/3150260687) by rduta (the last three CC BY 2.0).
+The lists, study history and photo finds above are invented; they come from the sample build
+(`:androidApp:assembleSample`).
 
 </details>
 
