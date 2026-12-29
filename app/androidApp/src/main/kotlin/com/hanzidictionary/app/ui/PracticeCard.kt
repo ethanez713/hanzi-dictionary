@@ -1,52 +1,53 @@
 package com.hanzidictionary.app.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.min
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.ItemSummary
-import com.hanzidictionary.core.otherScript
 import com.hanzidictionary.core.SentenceExample
 import com.hanzidictionary.core.StudyItem
-import com.hanzidictionary.core.isSoundBearing
+import com.hanzidictionary.core.otherScript
 
 /** The back of a card: everything worth teaching once the answer is out. */
 internal data class CardBack(
     val pinyin: String?,
     val gloss: String?,
-    val components: List<CardComponent>,
+    val components: List<CharacterPart>,
     val wordsLabel: String,
     val words: List<BackWord>,
     val sentences: List<SentenceExample>,
@@ -60,17 +61,6 @@ internal data class CardBack(
 /** One line in the card's word list. */
 internal data class BackWord(val text: String, val pinyin: String?, val gloss: String?)
 
-/**
- * One part of the character, flattened for the card: the glyph, its role, and what it
- * contributes. The sound line is carried whatever the part's role.
- */
-internal data class CardComponent(
-    val char: String,
-    val function: String,
-    val label: ComponentLabel?,
-    val gloss: String?,
-)
-
 internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): CardBack? =
     if (item.isWord) {
         repository.wordPage(item.itemId)?.let { w ->
@@ -79,7 +69,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                 gloss = w.senses.take(3).joinToString("; "),
                 components = emptyList(),
                 wordsLabel = "Made of",
-                words = w.chars.map { BackWord(it.char, null, it.definition?.let(::shortGloss)) },
+                words = w.chars.map { BackWord(it.char, w.syllableOf(it.char), it.definition?.let(::shortGloss)) },
                 sentences = repository.cardSentences(w.simp),
                 speakText = w.simp,
                 otherForms = listOfNotNull(w.trad.takeIf { it != w.simp }),
@@ -96,7 +86,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                 gloss = c.headlineGloss,
                 components = c.breakdown.mapNotNull { b ->
                     b.displayChar?.let { ch ->
-                        CardComponent(
+                        CharacterPart(
                             ch,
                             b.function,
                             componentLabel(ch, b.pinyin),
@@ -104,7 +94,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                         )
                     }
                 },
-                wordsLabel = "Used in words",
+                wordsLabel = "In words",
                 words = repository.wordsForGlyph(item.itemId, CARD_WORDS)
                     .map { BackWord(it.simp, it.pinyin, it.gloss) },
                 sentences = repository.cardSentences(c.char),
@@ -115,284 +105,193 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
         }
     }
 
-private const val CARD_COMPONENTS = 4
+/** Parts shown on a card and at the head of a character page. */
+internal const val SHOWN_PARTS = 4
 
 /** Words to offer on a character card. The revealed side scrolls, so this is a ceiling on
  * how much a common character (的, 一) can pour out, not a target every card reaches. */
 internal const val CARD_WORDS = 24L
 
+/** The study card's page: paper inside a double-ruled frame. */
+@Composable
+fun Leaf(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val colors = Ink.colors
+    Box(
+        modifier.border(2.dp, colors.ink).background(colors.paper).background(colors.panel)
+            .padding(5.dp).border(1.dp, colors.ink).padding(1.dp),
+    ) { content() }
+}
+
 /**
- * The flashcard. The glyph lives in a fixed 200dp zone and NEVER moves when the card
- * flips — revealed content expands below it. One tap reveals, a second tap opens the
- * full detail page. The ⋮ corner is the only other control; grading is gesture-only.
+ * A card that turns over in place: the character fills the front, then shrinks into the corner as
+ * its answer comes up around it. [cardKey] is the deal, so the next card starts from its own front.
+ * [note] stays at the foot on both sides.
  */
 @Composable
+fun FlipLeaf(
+    cardKey: Any?,
+    text: String?,
+    revealed: Boolean,
+    onTap: () -> Unit,
+    tapLabel: String,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+    answer: @Composable () -> Unit,
+    below: @Composable () -> Unit = {},
+) = key(cardKey) {
+    val flip = remember { Animatable(if (revealed) 1f else 0f) }
+    LaunchedEffect(revealed) { flip.animateTo(if (revealed) 1f else 0f, tween(FLIP_MS)) }
+    val quiet = remember { MutableInteractionSource() }
+
+    Leaf(modifier.clickable(quiet, indication = null, onClickLabel = tapLabel, onClick = onTap)) {
+        Column(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                if (text == null) return@BoxWithConstraints
+                val single = isSingleHan(text)
+                val front = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(maxWidth * 0.94f / text.length, 150.dp)
+                val back = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
+                val frontWidth = if (single) front else front * text.length
+                val turned = flip.value == 1f
+
+                if (flip.value > 0f) {
+                    Column(
+                        Modifier.fillMaxSize().alpha(flip.value).verticalScroll(rememberScrollState()),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(CORNER_X, CORNER_Y),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CardText(text, back, parts = true, Modifier.alpha(if (turned) 1f else 0f))
+                            Box(Modifier.weight(1f)) { answer() }
+                        }
+                        below()
+                    }
+                }
+                if (!turned) {
+                    val centreX = (maxWidth - frontWidth) / 2
+                    val centreY = (maxHeight - front) / 2
+                    CardText(
+                        text, front, parts = flip.value > 0f,
+                        Modifier.graphicsLayer {
+                            val t = flip.value
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = 1f + (back / front - 1f) * t
+                            scaleY = scaleX
+                            translationX = lerp(centreX, CORNER_X, t).toPx()
+                            translationY = lerp(centreY, CORNER_Y, t).toPx()
+                        },
+                    )
+                }
+            }
+            note?.let {
+                Text(
+                    withCjk(it), Modifier.fillMaxWidth().topRule().padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = Type.caption, color = Ink.colors.muted, textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+private const val FLIP_MS = 200
+private val FRONT_GLYPH = 300.dp
+private val BACK_GLYPH = 104.dp
+private val BACK_WORD = 48.dp
+private val CORNER_X = 10.dp
+private val CORNER_Y = 8.dp
+
+/** One character in brush strokes, or a word in the font with each character [size] wide. */
+@Composable
+private fun CardText(text: String, size: Dp, parts: Boolean, modifier: Modifier = Modifier) {
+    if (isSingleHan(text)) {
+        BrushGlyph(text, size, modifier, parts = parts)
+        return
+    }
+    val fontSize = with(LocalDensity.current) { (size * 0.98f).toSp() }
+    Text(
+        text, modifier,
+        style = cjkStyle(LocalCjk.current, 40).copy(fontSize = fontSize, lineHeight = fontSize * 1.02f),
+        maxLines = 1, softWrap = false,
+    )
+}
+
+/** The flashcard. The first tap turns it over, the second opens the full page. */
+@Composable
 internal fun PracticeCard(
+    cardKey: Any?,
     summary: ItemSummary?,
     back: CardBack?,
     showAnswer: Boolean,
     tts: MandarinTts,
     onReveal: () -> Unit,
     onOpenFull: () -> Unit,
-    onArchive: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val eth = EthanTheme.colors
-    Card(
-        Modifier.fillMaxWidth().clickable {
-            if (!showAnswer) onReveal() else onOpenFull()
+    FlipLeaf(
+        cardKey = cardKey,
+        text = summary?.text,
+        revealed = showAnswer,
+        onTap = { if (showAnswer) onOpenFull() else onReveal() },
+        tapLabel = if (showAnswer) "Open the full page" else "Show the answer",
+        modifier = modifier,
+        answer = {
+            AnswerHead(
+                text = back?.speakText ?: summary?.text.orEmpty(),
+                pinyin = back?.pinyin ?: summary?.pinyin,
+                gloss = back?.gloss ?: summary?.gloss ?: "No English gloss",
+                tts = tts,
+            ) { back?.let { ScriptFormsLine(it.otherIsTraditional, it.otherForms) } }
         },
-        colors = CardDefaults.cardColors(containerColor = eth.paper0),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                // Fixed-height glyph zone: always 200dp, glyph centred at 132sp.
-                // Content below this zone expands on reveal; the glyph never shifts.
-                Box(
-                    Modifier.fillMaxWidth().height(200.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (summary == null) {
-                        Text("…", fontFamily = NotoCjk, fontSize = 80.sp, color = eth.textFaint)
-                    } else {
-                        val faceSize = if (summary.text.length > 2) 52.sp else 132.sp
-                        Text(
-                            summary.text,
-                            fontFamily = NotoCjk,
-                            fontSize = faceSize,
-                            lineHeight = faceSize * 1.05f,
-                            color = eth.ink900,
-                        )
-                    }
-                }
-
-                if (!showAnswer) {
-                    // Face-down hint sits below the glyph zone
-                    Box(
-                        Modifier.fillMaxWidth().padding(bottom = 20.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Tap to reveal",
-                            fontSize = 12.sp,
-                            color = eth.textFaint,
-                            fontFamily = InstrumentSans,
-                        )
-                    }
-                } else {
-                    // Revealed content: answer band, component band, words band
-                    val gloss = back?.gloss ?: summary?.gloss ?: "No English gloss."
-
-                    Column(
-                        Modifier.fillMaxWidth().padding(
-                            start = 14.dp, end = 14.dp, bottom = 14.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        // Pinyin + TTS
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val reading = back?.pinyin ?: summary?.pinyin
-                            if (reading != null) {
-                                Text(
-                                    reading,
-                                    fontSize = 22.sp,
-                                    fontFamily = PlexMono,
-                                    color = eth.textBody,
-                                )
-                            }
-                            if (tts.available) {
-                                TextButton(
-                                    onClick = { tts.speak(back?.speakText ?: summary?.text ?: "") },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                ) { Text("🔊", fontSize = 16.sp) }
-                            }
-                        }
-
-                        // The other script's form rides in the answer band, under the
-                        // reading — part of "what is this", not a section of its own.
-                        back?.let { ScriptFormsLine(it.otherIsTraditional, it.otherForms) }
-
-                        Text(
-                            gloss,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp,
-                            color = eth.textBody,
-                            fontFamily = InstrumentSans,
-                        )
-
-                        val components = back?.components.orEmpty()
-                        if (components.isNotEmpty()) {
-                            CardRule()
-                            ComponentStrip(components)
-                        }
-
-                        val words = back?.words.orEmpty()
-                        if (words.isNotEmpty()) {
-                            CardRule()
-                            Column(
-                                Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) { words.forEach { BackWordRow(it) } }
-                        }
-
-                        val sentences = back?.sentences.orEmpty()
-                        if (sentences.isNotEmpty()) {
-                            CardRule()
-                            Column(
-                                Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(7.dp),
-                            ) { sentences.forEach { BackSentenceRow(it) } }
-                        }
-                    }
-                }
-            }
-
-            // Corner menu floats over the fixed glyph zone; nothing in the zone ever
-            // reaches this corner (the glyph is centred), so there's no overlap.
-            CardCorner(
-                modifier = Modifier.align(Alignment.TopEnd),
-                onArchive = onArchive,
-            )
-        }
+        if (back != null) CardBands(back, tts)
     }
 }
 
-/** Hairline between revealed bands — structure instead of headings. */
+/**
+ * The study card for a sitting that isn't practice (adding new words, the final check). [note]
+ * says why the card is here, on both sides; a second tap turns it face down again.
+ */
 @Composable
-private fun CardRule() {
-    val eth = EthanTheme.colors
-    HorizontalDivider(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
-        color = eth.inkRule,
+internal fun CheckCard(
+    repository: HanziRepository,
+    summary: ItemSummary,
+    revealed: Boolean,
+    note: String?,
+    tts: MandarinTts,
+    onTurn: () -> Unit,
+) {
+    val outlines = LocalOutlines.current
+    val back by produceState<CardBack?>(null, summary.item) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            loadBack(repository, summary.item).also { back -> back?.components?.take(SHOWN_PARTS)?.forEach { outlines.load(it.char) } }
+        }
+    }
+    FlipLeaf(
+        cardKey = summary.item.itemId,
+        text = summary.text,
+        revealed = revealed,
+        onTap = onTurn,
+        tapLabel = if (revealed) "Hide the answer" else "Show the answer",
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+        note = note,
+        answer = { AnswerHead(summary.text, summary.pinyin, summary.gloss, tts) },
+        below = { back?.let { CardBands(it, tts) } },
     )
 }
 
 @Composable
-private fun CardCorner(modifier: Modifier = Modifier, onArchive: () -> Unit) {
-    val eth = EthanTheme.colors
-    var menuOpen by remember { mutableStateOf(false) }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) {
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = "Card options",
-                modifier = Modifier.size(19.dp),
-                tint = eth.textFaint.copy(alpha = 0.45f),
-            )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text("I know this — archive it") },
-                onClick = { menuOpen = false; onArchive() },
-            )
-        }
+private fun CardBands(back: CardBack, tts: MandarinTts) {
+    if (back.components.isNotEmpty()) {
+        PartTiles(back.components.take(SHOWN_PARTS), Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp))
     }
-}
-
-@Composable
-private fun ComponentStrip(components: List<CardComponent>) {
-    val eth = EthanTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (c in components.take(CARD_COMPONENTS)) {
-            val color = functionColor(c.function)
-            val label = functionLabel(c.function)
-            Card(
-                Modifier.weight(1f),
-                colors = CardDefaults.cardColors(containerColor = eth.paper1),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(c.char, fontFamily = NotoCjk, fontSize = 24.sp, color = color)
-                    Column {
-                        val loud = isSoundBearing(c.function) && c.label?.isReading == true
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            c.label?.let {
-                                Text(
-                                    it.text,
-                                    fontFamily = PlexMono,
-                                    fontSize = if (loud) 13.sp else 10.sp,
-                                    lineHeight = 14.sp,
-                                    color = if (loud) eth.textBody else eth.textFaint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (label.isNotEmpty()) {
-                                Text(
-                                    label,
-                                    fontFamily = PlexMono,
-                                    fontSize = 9.sp,
-                                    lineHeight = 11.sp,
-                                    color = color,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        c.gloss?.let {
-                            Text(
-                                it,
-                                fontFamily = InstrumentSans,
-                                fontSize = 12.sp,
-                                lineHeight = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = eth.textBody,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    if (back.words.isNotEmpty()) {
+        BandTitle(back.wordsLabel, inset = 12.dp)
+        for (word in back.words) WordRow(word.text, word.pinyin, word.gloss)
     }
-}
-
-@Composable
-private fun BackWordRow(w: BackWord) {
-    val eth = EthanTheme.colors
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(w.text, fontFamily = NotoCjk, fontSize = 17.sp, color = eth.textBody)
-        w.pinyin?.let {
-            Text(it, fontFamily = PlexMono, fontSize = 12.sp, color = eth.textMuted)
-        }
-        w.gloss?.let {
-            Text(
-                it,
-                Modifier.weight(1f),
-                fontFamily = InstrumentSans,
-                fontSize = 12.sp,
-                color = eth.textFaint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** One example sentence: the Mandarin left-aligned, its English gloss beneath in a quieter
- * tone. Full sentences are the card's tallest content, so they carry most of the burden of
- * filling the revealed side. */
-@Composable
-private fun BackSentenceRow(s: SentenceExample) {
-    val eth = EthanTheme.colors
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(s.zh, fontFamily = NotoCjk, fontSize = 16.sp, lineHeight = 22.sp, color = eth.textBody)
-        s.en?.let {
-            Text(it, fontFamily = InstrumentSans, fontSize = 12.sp, lineHeight = 16.sp, color = eth.textFaint)
-        }
+    if (back.sentences.isNotEmpty()) {
+        BandTitle("Sentences", inset = 12.dp)
+        for (sentence in back.sentences) SentenceRow(sentence, back.speakText, tts)
     }
 }

@@ -32,6 +32,7 @@ class SavedStateTest {
             DeckSource.UserList(8),
             DeckSource.Hsk(3),
             DeckSource.Series("青"),
+            DeckSource.Series("ids:⿱龶月", ComponentRole.SOUND),
         )
         for (source in sources) assertEquals(source, decodeDeckSource(source.encoded()))
     }

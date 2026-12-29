@@ -17,7 +17,6 @@ import com.hanzidictionary.core.shouldStreakNudge
 import com.hanzidictionary.core.startNudgeSession
 import com.hanzidictionary.core.startStreakNudgeSession
 import com.hanzidictionary.core.streakNudgeTitle
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
@@ -122,13 +121,7 @@ object NudgeScheduler {
         }
         if (session.card == null) return false
         val store = NudgeStore(app)
-        val now = System.currentTimeMillis()
-        val dayIndex = TimeUnit.MILLISECONDS.toDays(now + TimeZone.getDefault().getOffset(now))
-        val title = if (streakDays == null) {
-            nudgeTitle(dayIndex, owed)
-        } else {
-            streakNudgeTitle(dayIndex.toInt(), streakDays)
-        }
+        val title = if (streakDays == null) nudgeTitle(owed) else streakNudgeTitle(streakDays)
         store.title = title
         store.saveSession(session)
         // streakDays != null is the evening reminder: its headline already names the run.

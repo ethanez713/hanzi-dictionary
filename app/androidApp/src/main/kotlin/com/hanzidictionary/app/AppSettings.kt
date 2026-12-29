@@ -14,11 +14,16 @@ enum class ThemeMode { AUTO, LIGHT, DARK }
 
 /**
  * User-facing app preferences, backed by SharedPreferences and exposed as Compose state so a
- * change from the Settings screen recomposes the whole tree live (theme flips, hint gutters
- * collapse) without an activity restart. One instance lives on [HanziApp].
+ * change from the Settings screen recomposes the whole tree live (the theme flips, the
+ * answer buttons go) without an activity restart. One instance lives on [HanziApp].
  */
 class AppSettings(private val prefs: SharedPreferences) {
-    var showSwipeHints by mutableStateOf(prefs.getBoolean(KEY_HINTS, true))
+    /** Again, Skip and Knew under the study card. The swipes work either way. */
+    var showAnswerButtons by mutableStateOf(prefs.getBoolean(KEY_ANSWER_BUTTONS, true))
+        private set
+
+    /** "42 left" at the top of Study, the only status that screen shows. */
+    var showCardsLeft by mutableStateOf(prefs.getBoolean(KEY_CARDS_LEFT, true))
         private set
     var themeMode by mutableStateOf(readThemeMode())
         private set
@@ -27,6 +32,10 @@ class AppSettings(private val prefs: SharedPreferences) {
 
     /** Whether the photo feed lists traditional-only characters (輕, 後). */
     var showTraditionalFinds by mutableStateOf(prefs.getBoolean(KEY_PHOTO_TRADITIONAL, true))
+        private set
+
+    /** Pinyin and a first sense under each character in the photo grid. */
+    var showFindDefinitions by mutableStateOf(prefs.getBoolean(KEY_PHOTO_DEFINITIONS, true))
         private set
 
     /** Reviews per day the user is aiming for. Display only: the streak counts days. */
@@ -93,9 +102,19 @@ class AppSettings(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(KEY_NUDGE_STREAK, value).apply()
     }
 
-    fun updateShowSwipeHints(value: Boolean) {
-        showSwipeHints = value
-        prefs.edit().putBoolean(KEY_HINTS, value).apply()
+    fun updateShowAnswerButtons(value: Boolean) {
+        showAnswerButtons = value
+        prefs.edit().putBoolean(KEY_ANSWER_BUTTONS, value).apply()
+    }
+
+    fun updateShowCardsLeft(value: Boolean) {
+        showCardsLeft = value
+        prefs.edit().putBoolean(KEY_CARDS_LEFT, value).apply()
+    }
+
+    fun updateShowFindDefinitions(value: Boolean) {
+        showFindDefinitions = value
+        prefs.edit().putBoolean(KEY_PHOTO_DEFINITIONS, value).apply()
     }
 
     fun updateThemeMode(mode: ThemeMode) {
@@ -148,7 +167,9 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val DEFAULT_DAILY_GOAL = 20
         val NEW_WORDS_BATCH_CHOICES = listOf(5, 10, 15)
         const val DEFAULT_NEW_WORDS_BATCH = 5
-        private const val KEY_HINTS = "show_swipe_hints"
+        private const val KEY_ANSWER_BUTTONS = "answer_buttons"
+        private const val KEY_CARDS_LEFT = "cards_left"
+        private const val KEY_PHOTO_DEFINITIONS = "photo_definitions"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_PHOTO_SORT = "photo_sort"
         private const val KEY_PHOTO_TRADITIONAL = "photo_show_traditional"

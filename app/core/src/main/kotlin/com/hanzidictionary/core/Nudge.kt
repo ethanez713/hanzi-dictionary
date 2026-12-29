@@ -202,50 +202,24 @@ fun nextNudgeSession(
     return NudgeSession(next, previous, graded)
 }
 
-/** Title wording rotated by day so the same line never shows two days running — a template
- * you've just seen stops working (the Duolingo "novelty effect"). */
-fun nudgeTitle(dayIndex: Long, dueCount: Int): String {
-    val n = dueCount.coerceAtLeast(1)
-    val cards = if (n == 1) "1 card" else "$n cards"
-    val options = listOf(
-        "$cards ready for you",
-        "Two minutes for $cards?",
-        "$cards would like a look",
-        "A quick pass: $cards",
-    )
-    return options[Math.floorMod(dayIndex, options.size.toLong()).toInt()]
-}
+/** How many cards are waiting: the reminder's headline. */
+fun nudgeTitle(dueCount: Int): String = if (dueCount <= 1) "1 card" else "$dueCount cards"
 
-/** Evening streak reminder, rotated by day for the same reason as [nudgeTitle]. */
-fun streakNudgeTitle(dayIndex: Int, streakDays: Int): String {
-    val n = streakDays
-    val running = if (n == 1) "1 day running — don't stop now" else "$n days running — don't stop now"
-    val options = listOf(
-        "Keep your $n-day streak",
-        "Day ${n + 1} is one card away",
-        running,
-        "One card keeps your $n-day streak",
-    )
-    return options[Math.floorMod(dayIndex, options.size)]
-}
+/** The evening streak reminder's headline. */
+fun streakNudgeTitle(streakDays: Int): String = "$streakDays-day streak, nothing studied today"
 
-/** Closing line once the session's deck is clear. A live streak is part of "how it went";
- * a zero streak keeps the old wording so a first day doesn't claim a run. */
-fun nudgeDoneTitle(graded: Int, streakDays: Int): String {
-    val reviewed = if (graded == 1) "1 reviewed" else "$graded reviewed"
-    return if (streakDays >= 1) "All caught up · $reviewed · $streakDays-day streak"
-    else "All caught up · $reviewed"
-}
+/** Closing line once the session's deck is clear. A zero streak is left out, so a first day
+ * doesn't claim a run. */
+fun nudgeDoneTitle(graded: Int, streakDays: Int): String =
+    if (streakDays >= 1) "$graded reviewed, $streakDays-day streak" else "$graded reviewed"
 
 /**
- * "5-day streak · 12/20" under the notification headline. Null when there is nothing
- * to report — no live streak and no review today — so an empty day doesn't claim a
- * "0-day streak". The streak half also drops when [streakInTitle]: the evening
- * reminder's headline already names the run, and "Keep your 5-day streak" over
- * "5-day streak · 0/20" would say it twice.
+ * "12 of 20 today, 5-day streak" under the headline. Null when there is nothing to report, no
+ * live streak and no review today, so an empty day doesn't claim a "0-day streak". The streak
+ * half also drops when [streakInTitle], or the reminder would say it twice.
  */
 fun nudgeStatusLine(streakDays: Int, reviews: Long, goal: Int, streakInTitle: Boolean): String? {
     if (streakDays <= 0 && reviews <= 0L) return null
-    val progress = "$reviews/$goal"
-    return if (streakDays > 0 && !streakInTitle) "$streakDays-day streak · $progress" else progress
+    val progress = "$reviews of $goal today"
+    return if (streakDays > 0 && !streakInTitle) "$progress, $streakDays-day streak" else progress
 }

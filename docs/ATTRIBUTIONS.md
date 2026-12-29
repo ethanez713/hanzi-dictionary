@@ -26,9 +26,9 @@ dataset repo's NOTICE and the in-app attributions screen (spec §9's IA item 9,
 | Asset | Provides | License | Full text |
 |---|---|---|---|
 | [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk) (`res/font/noto_sans_cjk_sc.otf`) | UI typeface — renders CJK Extension chars and IDS operators the system font shows as tofu | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
-| [Piazzolla](https://github.com/huertatipografica/piazzolla) (`res/font/piazzolla_regular.ttf`, `piazzolla_semibold.ttf`) | Screen titles and display text (`Theme.kt` `Piazzolla`; also the study-reminder headline bitmaps in `NudgeNotifier.kt`) | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
-| [IBM Plex Mono](https://github.com/IBM/plex) (`res/font/ibm_plex_mono_regular.ttf`) | Numeric and key-like UI text — pinyin, counts, intervals, HSK bands (`Theme.kt` `PlexMono`; gutter marks in `NudgeNotifier.kt`) | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
-| [Instrument Sans](https://github.com/Instrument/instrument-sans) (`res/font/instrument_sans_regular.ttf`, `instrument_sans_medium.ttf`) | Dense UI text and controls (`Theme.kt` `InstrumentSans`; reminder prose bitmaps in `NudgeNotifier.kt`) | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
+| [Piazzolla](https://github.com/huertatipografica/piazzolla) (`res/font/piazzolla_semibold.ttf`) | Titles, headings and pinyin | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
+| [Instrument Sans](https://github.com/Instrument/instrument-sans) (`res/font/instrument_sans.ttf`, the variable font) | All other text | SIL OFL 1.1 | [OFL-1.1.txt](../LICENSES/OFL-1.1.txt) |
+| [Lucide](https://github.com/lucide-icons/lucide) (`res/drawable/ic_*.xml`, converted to vector drawables) | Interface icons | ISC, with parts from Feather under MIT | [ISC-Lucide.txt](../LICENSES/ISC-Lucide.txt) |
 | [FSRS-6](https://github.com/open-spaced-repetition) (Open Spaced Repetition) | The spaced-repetition algorithm and its 21 default parameters, used to schedule practice cards (`core/Fsrs.kt`, spec §17) | MIT | [notice](#mit-notices) for the py-fsrs test vectors |
 
 **On FSRS:** `core/Fsrs.kt` is an original Kotlin implementation written from the

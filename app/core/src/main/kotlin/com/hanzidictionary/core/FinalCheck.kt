@@ -255,7 +255,7 @@ fun finalCheckStatusLabel(status: FinalCheckStatus): String {
         1 -> parts += "1 archived to spot-check"
         else -> parts += "${status.auditable} archived to spot-check"
     }
-    return if (parts.isEmpty()) "Nothing to check yet" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "Nothing to check yet" else parts.joinToString(", ")
 }
 
 fun finalCheckReport(archived: Int, backToStudy: Int, spotChecksPassed: Int): String {

@@ -2,11 +2,13 @@ package com.hanzidictionary.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,11 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hanzidictionary.core.StreakState
 import com.hanzidictionary.core.activityLevel
 import com.hanzidictionary.core.activityQuartiles
@@ -45,8 +46,7 @@ internal const val HEATMAP_ROWS = 7
  */
 internal const val HEATMAP_LOOKBACK_DAYS = HEATMAP_WEEKS * HEATMAP_ROWS
 
-/** Four alphas of jade500. The token itself flips between themes, so the ramp does too. */
-private val JADE_ALPHA = floatArrayOf(0.40f, 0.60f, 0.80f, 1f)
+private val LEVEL_ALPHA = floatArrayOf(0.35f, 0.52f, 0.75f, 1f)
 
 /**
  * Monday starts each column and today sits in the rightmost one. A freeze is
@@ -59,7 +59,7 @@ fun ActivityHeatmap(
     today: Long,
     modifier: Modifier = Modifier,
 ) {
-    val eth = EthanTheme.colors
+    val colors = Ink.colors
     val start = gridStart(today)
     val quartiles = remember(activity, today) {
         activityQuartiles((start..today).map { activity[it] ?: 0 })
@@ -71,16 +71,20 @@ fun ActivityHeatmap(
     // put a translated month next to the word "words".
     val dates = remember { DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH) }
     val gap = 2.dp
+    val total = (start..today).sumOf { activity[it] ?: 0 }
+    val months = remember { DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH) }
 
-    Column(modifier) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            val density = LocalDensity.current
-            val gridHeight = with(density) {
-                val gapPx = gap.toPx()
-                val cellPx = ((maxWidth.toPx() - gapPx * (HEATMAP_WEEKS - 1)) / HEATMAP_WEEKS)
-                    .coerceAtLeast(0f)
-                (cellPx * HEATMAP_ROWS + gapPx * (HEATMAP_ROWS - 1)).toDp()
+    Panel(modifier) {
+        BandTitle("Words a day", Modifier.padding(top = 4.dp), trailing = "%,d since %s".format(total, LocalDate.ofEpochDay(start).format(months)), inset = 12.dp, rule = false)
+        MonthLabels(start, months)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp)) {
+        Column(Modifier.width(DAY_LABELS)) {
+            for (letter in listOf("M", "", "W", "", "F", "", "")) {
+                Box(Modifier.height(CELL_HEIGHT + gap)) { Text(letter, style = Type.sans(10, 13), color = colors.muted) }
             }
+        }
+        Box(Modifier.weight(1f)) {
+            val gridHeight = CELL_HEIGHT * HEATMAP_ROWS + gap * (HEATMAP_ROWS - 1)
             Canvas(
                 Modifier
                     .fillMaxWidth()
@@ -93,8 +97,9 @@ fun ActivityHeatmap(
                                 (size.width - gapPx * (HEATMAP_WEEKS - 1)) / HEATMAP_WEEKS
                             val step = cellPx + gapPx
                             if (step > 0f) {
+                                val rowStep = CELL_HEIGHT.toPx() + gapPx
                                 val column = (offset.x / step).toInt().coerceIn(0, HEATMAP_WEEKS - 1)
-                                val row = (offset.y / step).toInt().coerceIn(0, HEATMAP_ROWS - 1)
+                                val row = (offset.y / rowStep).toInt().coerceIn(0, HEATMAP_ROWS - 1)
                                 val day = start + column * 7L + row
                                 if (day <= today) selected = day
                             }
@@ -105,6 +110,7 @@ fun ActivityHeatmap(
                 val cellPx = (size.width - gapPx * (HEATMAP_WEEKS - 1)) / HEATMAP_WEEKS
                 if (cellPx > 0f) {
                     val step = cellPx + gapPx
+                    val tallPx = CELL_HEIGHT.toPx()
                     val radius = 2.dp.toPx().coerceAtMost(cellPx / 2f)
                     val corner = CornerRadius(radius, radius)
                     val strokePx = 1.dp.toPx()
@@ -114,25 +120,25 @@ fun ActivityHeatmap(
                             if (day > today) continue
                             val level = activityLevel(activity[day] ?: 0, quartiles)
                             val color = when (level) {
-                                in 1..4 -> eth.jade500.copy(alpha = JADE_ALPHA[level - 1])
-                                else -> eth.ink100
+                                in 1..4 -> colors.accent.copy(alpha = LEVEL_ALPHA[level - 1])
+                                else -> colors.control
                             }
                             val left = column * step
-                            val top = row * step
+                            val top = row * (tallPx + gapPx)
                             drawRoundRect(
                                 color = color,
                                 topLeft = Offset(left, top),
-                                size = Size(cellPx, cellPx),
+                                size = Size(cellPx, tallPx),
                                 cornerRadius = corner,
                             )
                             if (day in streak.frozenDays) {
                                 val inset = strokePx / 2f
                                 drawRoundRect(
-                                    color = eth.jade600,
+                                    color = colors.ink,
                                     topLeft = Offset(left + inset, top + inset),
                                     size = Size(
                                         (cellPx - strokePx).coerceAtLeast(0f),
-                                        (cellPx - strokePx).coerceAtLeast(0f),
+                                        (tallPx - strokePx).coerceAtLeast(0f),
                                     ),
                                     cornerRadius = CornerRadius(
                                         (radius - inset).coerceAtLeast(0f),
@@ -146,13 +152,29 @@ fun ActivityHeatmap(
                 }
             }
         }
+        }
         Text(
-            dayCaption(selected, activity[selected] ?: 0, dates),
-            fontFamily = InstrumentSans,
-            fontSize = 12.sp,
-            color = eth.textFaint,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            dayCaption(selected, activity[selected] ?: 0, selected in streak.frozenDays, dates),
+            Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            style = Type.caption, color = colors.muted,
         )
+    }
+}
+
+private val CELL_HEIGHT = 12.dp
+private val DAY_LABELS = 18.dp
+
+/** Each month's name over the first column that starts in it. */
+@Composable
+private fun MonthLabels(start: Long, format: DateTimeFormatter) {
+    val names = (0 until HEATMAP_WEEKS).map { LocalDate.ofEpochDay(start + it * 7L).format(format) }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp + DAY_LABELS, end = 12.dp).clearAndSetSemantics {}) {
+        var at = 0
+        while (at < names.size) {
+            val run = names.drop(at).takeWhile { it == names[at] }.size
+            Text(if (run >= 3) names[at] else "", Modifier.weight(run.toFloat()), style = Type.small, color = Ink.colors.muted, maxLines = 1, softWrap = false)
+            at += run
+        }
     }
 }
 
@@ -166,12 +188,12 @@ private fun mondayIndex(day: Long): Int {
 private fun gridStart(today: Long): Long =
     today - mondayIndex(today) - (HEATMAP_WEEKS - 1) * 7L
 
-private fun dayCaption(day: Long, count: Int, format: DateTimeFormatter): String {
+private fun dayCaption(day: Long, count: Int, bridged: Boolean, format: DateTimeFormatter): String {
     // The core day index is already a civil epoch day — (utc + offset) / 86_400_000.
     // API 26 ships java.time, so no desugaring.
     val date = LocalDate.ofEpochDay(day).format(format)
     val unit = if (count == 1) "word" else "words"
-    return "$date · $count $unit"
+    return "$date, $count $unit" + if (bridged) ", streak kept" else ""
 }
 
 private fun heatmapSummary(current: Int, longest: Int, active: Int): String =

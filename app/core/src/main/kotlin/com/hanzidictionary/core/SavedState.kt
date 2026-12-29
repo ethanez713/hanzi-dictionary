@@ -47,7 +47,7 @@ fun DeckSource.encoded(): String = when (this) {
     DeckSource.Encountered -> "encountered"
     is DeckSource.UserList -> "list:$listId:$name"
     is DeckSource.Hsk -> "hsk:$level"
-    is DeckSource.Series -> "series:$componentId"
+    is DeckSource.Series -> "series:${side?.name.orEmpty()}:$componentId"
 }
 
 fun decodeDeckSource(saved: String): DeckSource? {
@@ -58,7 +58,7 @@ fun decodeDeckSource(saved: String): DeckSource? {
         "encountered" -> DeckSource.Encountered
         "list" -> value?.toLongOrNull()?.let { DeckSource.UserList(it, parts.getOrNull(2).orEmpty()) }
         "hsk" -> value?.toIntOrNull()?.let { DeckSource.Hsk(it) }
-        "series" -> value?.let { DeckSource.Series(it) }
+        "series" -> parts.getOrNull(2)?.let { id -> DeckSource.Series(id, ComponentRole.entries.firstOrNull { it.name == value }) }
         else -> null
     }
 }

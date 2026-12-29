@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Left (Again) gutter of the study notification: the practice screen's amber strip. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/nudge_amber_bg" />
-    <corners android:radius="12dp" />
+    <solid android:color="@color/nudge_meaning_bg" />
+    <corners android:radius="4dp" />
 </shape>

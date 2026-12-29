@@ -7,11 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.hanzidictionary.app.HanziApp
 import com.hanzidictionary.app.MainActivity
 import com.hanzidictionary.app.PackManager
 import com.hanzidictionary.app.R
+import com.hanzidictionary.app.widget.CardArt.Face
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.Rating
 import com.hanzidictionary.core.StudyItem
@@ -21,21 +24,23 @@ import com.hanzidictionary.core.WidgetEvent
 import com.hanzidictionary.core.WidgetState
 import com.hanzidictionary.core.nextWidgetState
 import com.hanzidictionary.core.pinAfterGradeElsewhere
+import com.hanzidictionary.core.WidgetView
 import com.hanzidictionary.core.widgetView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.math.min
 
 /**
  * Home-screen flashcard (spec §17).
  *
  * Launchers hand widgets taps and nothing else — no gestures — so the app's swipe grammar
- * becomes tap zones: the left gutter is Again, the right gutter is Good, the same two verbs
- * the practice screen's left/right swipes grade with. Tapping the card in the middle **flips
+ * becomes tap zones: a red ✗ for Again and a green ✓ for Good, the same two verbs
+ * the practice screen's left/right swipes grade with. Tapping the card **flips
  * it** to reveal the pinyin and definition in place; tapping the revealed card opens the app
- * on that exact card. Grading stays on the gutters only, and archiving an item for good is a
+ * on that exact card. Grading stays on the two marks only, and archiving an item for good is a
  * decision that deserves the full page, not a home-screen mis-tap.
  *
  * The deck follows the app's **active list**. The card shown is picked semi-randomly —
@@ -83,6 +88,11 @@ class PracticeWidgetProvider : AppWidgetProvider() {
                 applyAsync(context, listOf(widgetId), WidgetEvent.Grade, rating)
             }
         }
+    }
+
+    /** The text is drawn to the widget's width, so a resize draws it again. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, widgetId: Int, newOptions: Bundle) {
+        render(context, widgetId, loadState(prefs(context), widgetId))
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -193,19 +203,49 @@ class PracticeWidgetProvider : AppWidgetProvider() {
         private fun render(context: Context, widgetId: Int, state: WidgetState) {
             val view = widgetView(state)
             val views = RemoteViews(context.packageName, R.layout.widget_practice)
-            views.setTextViewText(R.id.widget_card, view.glyph)
-            views.setTextViewText(R.id.widget_echo, view.detail)
+            draw(context, widgetId, views, view, state)
 
             val shown = state.card?.item?.itemId
             views.setOnClickPendingIntent(R.id.zone_miss, gradeIntent(context, widgetId, Rating.AGAIN, shown))
             views.setOnClickPendingIntent(R.id.zone_knew, gradeIntent(context, widgetId, Rating.GOOD, shown))
-            // Face-down → the middle flips the card; revealed or empty → it opens the app.
+            // Face-down → the card flips; revealed or empty → it opens the app.
             val cardIntent =
                 if (view.cardTapOpensApp) openIntent(context, widgetId, state.card?.item)
                 else flipIntent(context, widgetId)
             views.setOnClickPendingIntent(R.id.zone_card, cardIntent)
             AppWidgetManager.getInstance(context).updateAppWidget(widgetId, views)
         }
+
+        private fun draw(context: Context, widgetId: Int, views: RemoteViews, view: WidgetView, state: WidgetState) {
+            val art = CardArt(context)
+            val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
+            val inner = width - MARKS_DP
+            val glyphWidth = if (view.glyph.length == 1) GLYPH_DP else min(view.glyph.length * 34f, inner * 0.5f)
+            views.setArt(context, R.id.widget_glyph, art.glyph(view.glyph, glyphWidth, GLYPH_DP), R.color.nudge_ink, view.glyph)
+            // Red marks the meaning part, which is part of the answer.
+            val meaning = if (state.revealed) art.meaningOver(view.glyph, glyphWidth, GLYPH_DP) else null
+            views.setViewVisibility(R.id.widget_glyph_meaning, if (meaning != null) View.VISIBLE else View.GONE)
+            if (meaning != null) views.setArt(context, R.id.widget_glyph_meaning, meaning, R.color.nudge_meaning)
+
+            val beside = (inner - glyphWidth - 12f).coerceAtLeast(40f)
+            val (pinyin, gloss) = if (state.revealed && ANSWER_SEPARATOR in view.detail) {
+                view.detail.substringBefore(ANSWER_SEPARATOR) to view.detail.substringAfter(ANSWER_SEPARATOR)
+            } else {
+                null to view.detail
+            }
+            views.setViewVisibility(R.id.widget_pinyin, if (pinyin != null) View.VISIBLE else View.GONE)
+            if (pinyin != null) views.setArt(context, R.id.widget_pinyin, art.line(pinyin, Face.HEADING, 20f, beside), R.color.nudge_pinyin, pinyin)
+            views.setArt(
+                context, R.id.widget_gloss, art.paragraph(gloss, Face.SANS, 14f, beside, maxLines = 2),
+                if (state.revealed) R.color.nudge_ink else R.color.nudge_text_muted, gloss,
+            )
+        }
+
+        private const val GLYPH_DP = 54f
+
+        /** The two marks, their gap and the widget's own padding. */
+        private const val MARKS_DP = 122f
 
         private fun flipIntent(context: Context, widgetId: Int): PendingIntent {
             val intent = Intent(context, PracticeWidgetProvider::class.java).apply {

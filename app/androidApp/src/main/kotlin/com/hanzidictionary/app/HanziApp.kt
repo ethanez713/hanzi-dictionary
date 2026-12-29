@@ -16,7 +16,7 @@ import com.hanzidictionary.core.UserRepository
 import com.hanzidictionary.core.migrateWordIds
 import org.json.JSONObject
 
-class HanziApp : Application() {
+open class HanziApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // The channel must exist before the first post, and re-arming the hourly job here
@@ -76,7 +76,7 @@ class HanziApp : Application() {
 
     val tts: MandarinTts by lazy { MandarinTts(this) }
 
-    /** User-facing preferences (theme, swipe-hint visibility). Observable Compose state. */
+    /** User-facing preferences (theme, reminders, what the card shows). Observable Compose state. */
     val settings: AppSettings by lazy {
         AppSettings(getSharedPreferences(AppSettings.PREFS, MODE_PRIVATE))
     }
@@ -108,7 +108,7 @@ class HanziApp : Application() {
      * same photos alongside the first. */
     val scanLock = kotlinx.coroutines.sync.Mutex()
 
-    fun createPhotoScanner(): PhotoScanner =
+    open fun createPhotoScanner(): PhotoScanner =
         PhotoScanner(
             source = MediaStorePhotoSource(this),
             recognizer = textRecognizer,

@@ -2,62 +2,47 @@ package com.hanzidictionary.app.ui
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Paint
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,72 +54,62 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.core.content.res.ResourcesCompat
-import android.graphics.Paint
 import com.hanzidictionary.app.HanziApp
 import com.hanzidictionary.app.R
 import com.hanzidictionary.app.widget.PracticeWidgetUpdater
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.HanziRepository
 import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.PhotoSort
 import com.hanzidictionary.core.SearchResult
-import com.hanzidictionary.core.sortFinds
-import com.hanzidictionary.core.SourceInfo
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.WordHit
 import com.hanzidictionary.core.displayGloss
 import com.hanzidictionary.core.extractComposeParts
-import com.hanzidictionary.core.hanziRun
 import com.hanzidictionary.core.filterScripts
-import com.hanzidictionary.core.isTraditionalOnly
+import com.hanzidictionary.core.hanziRun
+import com.hanzidictionary.core.sortFinds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The Dictionary tab: search, the way back to recent lookups, and the characters in your photos. */
 @Composable
 fun SearchScreen(
     repository: HanziRepository,
     query: String,
     onQueryChange: (String) -> Unit,
     lookupStack: LookupStack,
-    tts: MandarinTts,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as HanziApp
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-
-    // Which density the home feed is in. Saveable so flipping to definitions, opening a
-    // character and coming back doesn't silently snap you into tiles again.
-    var showDefinitions by rememberSaveable { mutableStateOf(false) }
-
-    var showAttributions by remember { mutableStateOf(false) }
-    if (showAttributions) {
-        AttributionsDialog(repository, onDismiss = { showAttributions = false })
-    }
 
     // Back with an active query clears it instead of exiting the app — mid-search the
     // user's mental "back" is "leave these results", not "leave the dictionary".
@@ -161,17 +136,6 @@ fun SearchScreen(
         Paint().apply { typeface = ResourcesCompat.getFont(context, R.font.noto_sans_cjk_sc) }
     }
 
-    // Swipe-right anywhere on this screen files the item into the active list, creating
-    // the default one the first time so the gesture always has a destination (spec §17).
-    var activeListName by remember { mutableStateOf<String?>(null) }
-    var listRefresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(listRefresh) {
-        activeListName = withContext(Dispatchers.IO) {
-            app.studyRepository.activeListId()?.let { id ->
-                app.studyRepository.lists().firstOrNull { it.id == id }?.name
-            }
-        }
-    }
     // "From your photos": kick the (watermark-deduped) scan off immediately so the search
     // box is usable while OCR runs; null = still scanning. Re-entering with no new photos
     // costs one MediaStore metadata query and zero OCR.
@@ -193,6 +157,7 @@ fun SearchScreen(
     // (scanned, total) of the current OCR pass, for a determinate progress bar; null before
     // the batch size is known.
     var scanProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var stopScan by remember { mutableStateOf<(() -> Unit)?>(null) }
     // The live (non-dismissed) photo finds, resolved to drawable rows — used both after a
     // scan and to rebuild the feed when an Undo un-dismisses a row.
     suspend fun loadPhotoFinds(): List<SearchResult> = withContext(Dispatchers.IO) {
@@ -208,13 +173,29 @@ fun SearchScreen(
         // A rescan rebuilds the feed from scratch, which settles everything still pending:
         // the writes already happened, so a triaged character simply doesn't come back.
         pending = emptyMap()
-        withContext(Dispatchers.IO) {
+        val scan = launch(Dispatchers.IO) {
             app.scanLock.withLock {
-                app.createPhotoScanner().scanNewPhotos { done, total -> scanProgress = done to total }
+                app.createPhotoScanner().scanNewPhotos { done, total ->
+                    ensureActive()
+                    scanProgress = done to total
+                }
             }
         }
+        stopScan = { scan.cancel() }
+        scan.join()
+        stopScan = null
         photoFinds = loadPhotoFinds()
     }
+
+    // Swipe-right and the add marks file into the active list, creating the default one the
+    // first time so the gesture always has a destination (spec §17). A triaged tile still
+    // holding its slot keeps it, or the grid would shift under the finger.
+    val filing = rememberFiling(snackbar) {
+        val finds = loadPhotoFinds()
+        val held = photoFinds.orEmpty().filter { it.glyphId in pending }
+        photoFinds = if (held.isEmpty()) finds else photoFinds
+    }
+    LaunchedEffect(lookupStack.isOpen) { if (!lookupStack.isOpen) filing.reload() }
     // Let the triaged cards go. The writes happened when they were swiped, so this decides
     // one thing only: when the grid is allowed to reflow. Every path that gets you here has
     // the same precondition — you are no longer looking at the cards in question.
@@ -302,31 +283,6 @@ fun SearchScreen(
         }
     }
 
-    // Filing a search hit into the active list. Undo lives in the snackbar here because the
-    // row itself doesn't change — nothing leaves the results list when you save from it.
-    fun fileAway(item: StudyItem, label: String) {
-        scope.launch {
-            val (list, added) = withContext(Dispatchers.IO) {
-                val list = app.studyRepository.ensureActiveList()
-                list to app.studyRepository.addToListIfAbsent(list.id, item)
-            }
-            if (!added) {
-                snackbar.snack("$label is already in ${list.name}")
-                return@launch
-            }
-            photoFinds = photoFinds?.filterNot { it.glyphId == item.itemId }
-            listRefresh++
-            PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack("Added $label to ${list.name}", action = "Undo")) {
-                withContext(Dispatchers.IO) {
-                    app.studyRepository.removeFromList(list.id, item.itemId)
-                }
-                photoFinds = loadPhotoFinds()
-                PracticeWidgetUpdater.refresh(context)
-            }
-        }
-    }
-
     // The photo feed's two verbs. Both write immediately — the character really is filed, or
     // really is out of the queue, and the widget hears about it now — but the card stays put,
     // greyed under an Undo target, until the feed settles. Undo is *on the card* rather than
@@ -343,14 +299,14 @@ fun SearchScreen(
                 val list = app.studyRepository.ensureActiveList()
                 list to app.studyRepository.addToListIfAbsent(list.id, item)
             }
-            listRefresh++
+            filing.reload()
             PracticeWidgetUpdater.refresh(context)
             pending = pending + (
                 find.glyphId to PendingTriage(AddAction) {
                     if (added) withContext(Dispatchers.IO) {
                         app.studyRepository.removeFromList(list.id, item.itemId)
                     }
-                    listRefresh++
+                    filing.reload()
                     PracticeWidgetUpdater.refresh(context)
                 }
                 )
@@ -414,7 +370,7 @@ fun SearchScreen(
     }
 
     fun describeFinds(verb: String, items: List<SearchResult>) =
-        if (items.size == 1) "$verb ${items[0].char}" else "$verb ${items.size} items"
+        if (items.size == 1) "${items[0].char} $verb" else "${items.size} characters $verb"
 
     fun currentSelection(): List<SearchResult> =
         visibleFinds.orEmpty().filter { it.glyphId in selected }
@@ -437,14 +393,14 @@ fun SearchScreen(
                 list to items.filter { f -> app.studyRepository.addToListIfAbsent(list.id, StudyItem.character(f.glyphId)) }
             }
             photoFinds = loadPhotoFinds()
-            listRefresh++
+            filing.reload()
             PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack(describeFinds("Added", items), "Undo")) {
+            if (snackbar.snack(describeFinds("added", items), "Undo")) {
                 withContext(Dispatchers.IO) {
                     for (f in added) app.studyRepository.removeFromList(list.id, f.glyphId)
                 }
                 photoFinds = loadPhotoFinds()
-                listRefresh++
+                filing.reload()
                 PracticeWidgetUpdater.refresh(context)
             }
         }
@@ -460,7 +416,7 @@ fun SearchScreen(
             }
             photoFinds = loadPhotoFinds()
             PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack(describeFinds("Archived", items), "Undo")) {
+            if (snackbar.snack(describeFinds("archived everywhere", items), "Undo")) {
                 withContext(Dispatchers.IO) { undos.forEach { app.studyRepository.undoArchive(it) } }
                 photoFinds = loadPhotoFinds()
                 PracticeWidgetUpdater.refresh(context)
@@ -478,7 +434,7 @@ fun SearchScreen(
             }
             photoFinds = loadPhotoFinds()
             PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack(describeFinds("Dismissed", items), "Undo")) {
+            if (snackbar.snack(describeFinds("dismissed", items), "Undo")) {
                 withContext(Dispatchers.IO) {
                     for ((id, ts) in stamps) app.userRepository.undismissPhotoWord(id, ts)
                 }
@@ -490,29 +446,29 @@ fun SearchScreen(
 
     // Component-compose mode (spec §9 / M3.7): the query's CJK characters are read as
     // PARTS and results are the characters containing all of them (氵青 → 清).
-    var composeMode by remember { mutableStateOf(false) }
+    var composeMode by rememberSaveable { mutableStateOf(false) }
     val composeParts = remember(query) { extractComposeParts(query) }
 
-    // Characters and words are queried together so both sections land in the same frame:
-    // if they raced, a words-first frame would put the words header at the top of the
-    // LazyColumn and the character rows would then be inserted above the viewport.
-    // Carries the query it answers: until the next answer lands the previous results stay up,
-    // and "No results" is said only about a finished search.
-    val (answered, results, wordHits) = produceState(
-        initialValue = Triple<String?, List<SearchResult>, List<WordHit>>(null, emptyList(), emptyList()),
-        query, composeMode,
-    ) {
+    // Characters and words are queried together so both sections land in the same frame: if they
+    // raced, a words-first frame would put the words header at the top of the LazyColumn and the
+    // character rows would then be inserted above the viewport. Carries the query it answers:
+    // until the next answer lands the previous results stay up, and "No results" is said only
+    // about a finished search.
+    val found by produceState(Found(), query, composeMode) {
         val q = query
+        fun characters(text: String) = repository.search(text, SEARCH_CHARACTERS).filter { glyphPaint.hasGlyph(it.char) }
         value = when {
-            q.isBlank() -> Triple(q, emptyList(), emptyList())
+            q.isBlank() -> Found(q)
             composeMode && composeParts.isNotEmpty() -> withContext(Dispatchers.IO) {
-                Triple(q, repository.composeSearch(composeParts).filter { glyphPaint.hasGlyph(it.char) }, emptyList())
+                Found(q, repository.composeSearch(composeParts, SEARCH_CHARACTERS).filter { glyphPaint.hasGlyph(it.char) })
             }
             else -> withContext(Dispatchers.IO) {
-                Triple(q, repository.search(q).filter { glyphPaint.hasGlyph(it.char) }, repository.searchWords(q))
+                val hits = Found(q, characters(q), repository.searchWords(q, SEARCH_WORDS))
+                if (!hits.isEmpty) hits
+                else hits.copy(close = shorterQueries(q).firstOrNull { characters(it).isNotEmpty() || repository.searchWords(it, 1).isNotEmpty() })
             }
         }
-    }.value
+    }
     // Opening a result puts the keyboard away: it otherwise sat over the lower results and the
     // lower half of the sheet until dismissed by hand.
     val keyboard = LocalSoftwareKeyboardController.current
@@ -523,115 +479,76 @@ fun SearchScreen(
         lookupStack.push(entry)
     }
 
-    val bulkCount = visibleFinds.orEmpty().count { it.glyphId in selected }
-    Scaffold(
-        snackbarHost = { AppSnackbarHost(snackbar) },
+    val searching = query.isNotBlank()
+    InkScreen(
+        snackbar = snackbar,
+        insetBottom = false,
+        header = {
+            SearchBar(query, onQueryChange, composeMode, composeParts) { composeMode = !composeMode }
+        },
         bottomBar = {
-            if (selecting && query.isBlank()) {
-                // Already laid out above the nav bar by the tab scaffold, so the default
-                // bar insets would pad for a system bar that isn't behind this one.
-                BottomAppBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    BulkBarButton(AddAction, "Add", bulkCount, ::addSelected)
-                    BulkBarButton(ArchiveAction, "Archive", bulkCount, ::archiveSelected)
-                    BulkBarButton(RemoveAction, "Dismiss", bulkCount, ::dismissSelected)
+            if (selecting && !searching) {
+                val count = visibleFinds.orEmpty().count { it.glyphId in selected }
+                BulkBar {
+                    BulkButton(AddAction, "Add", count, ::addSelected)
+                    BulkButton(ArchiveAction, "Archive", count, ::archiveSelected)
+                    BulkButton(RemoveAction, "Dismiss", count, ::dismissSelected)
                 }
             }
         },
-        topBar = {
-            val eth = EthanTheme.colors
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = eth.paper1,
-                    titleContentColor = eth.ink900,
-                ),
-                title = {
-                    Text(
-                        "Dictionary",
-                        fontFamily = Piazzolla,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        fontSize = 20.sp,
-                        color = eth.ink900,
+    ) {
+        when {
+            !searching -> Column(Modifier.fillMaxSize()) {
+                val finds = visibleFinds?.let { sortFinds(it, app.settings.photoSort) }
+                if (selecting) {
+                    // Back leaves the selection first.
+                    BackHandler { exitSelect() }
+                    val visible = finds.orEmpty()
+                    val count = visible.count { it.glyphId in selected }
+                    SelectHeader(count, count == visible.size && count > 0, ::exitSelect, ::toggleSelectAll)
+                } else {
+                    clipSuggestion?.let { clip ->
+                        InkButton(
+                            "Search the copied $clip", { onQueryChange(clip) },
+                            Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                            icon = R.drawable.ic_clipboard_paste, height = 40.dp,
+                        )
+                    }
+                    RecentStrip(recentlyViewed) { lookupStack.push(LookupEntry(glyphId = it.glyphId, displayText = it.char)) }
+                    PhotoHeader(
+                        count = visibleFinds?.size,
+                        sort = app.settings.photoSort,
+                        onSort = { next ->
+                            if (next != app.settings.photoSort) {
+                                app.settings.updatePhotoSort(next)
+                                scrollPhotoFeedToTop = true
+                            }
+                        },
+                        definitions = app.settings.showFindDefinitions,
+                        onDefinitions = { app.settings.updateShowFindDefinitions(!app.settings.showFindDefinitions) },
+                        showTraditional = showTraditional,
+                        hiddenTraditional = hiddenTraditional,
+                        onTraditional = {
+                            // Same as a re-sort: the saved anchor indexes a list that just changed.
+                            settleTriage()
+                            app.settings.updateShowTraditionalFinds(!showTraditional)
+                            scrollPhotoFeedToTop = true
+                        },
+                        canScan = photosGranted && photoFinds != null,
+                        onScan = { rescans++ },
                     )
-                },
-                actions = {
-                    IconButton(onClick = { showAttributions = true }) {
-                        Icon(Icons.Filled.Info, contentDescription = "Data sources", tint = eth.textFaint)
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = FEED_EDGE_PADDING)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = { Text("Character, pinyin, or English") },
-                singleLine = true,
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            )
-            // The compose-mode chip appears only when the query holds usable parts
-            // (spec §9's "compose-search as mode chip").
-            if (composeParts.isNotEmpty()) {
-                FilterChip(
-                    selected = composeMode,
-                    onClick = { composeMode = !composeMode },
-                    label = { Text(if (composeMode) "Contains parts: ${composeParts.joinToString(" ")}" else "Find by parts") },
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-
-            if (query.isBlank()) {
-                PhotoFeed(
+                }
+                PhotoGrid(
                     listState = feedState,
                     granted = photosGranted,
-                    finds = visibleFinds,
+                    finds = finds,
+                    hiddenTraditional = hiddenTraditional,
                     pending = pending,
                     scanProgress = scanProgress,
-                    recentlyViewed = recentlyViewed,
-                    activeListName = activeListName,
-                    clipSuggestion = clipSuggestion,
-                    showDefinitions = showDefinitions,
-                    onToggleDefinitions = { showDefinitions = !showDefinitions },
-                    sort = app.settings.photoSort,
-                    onSortChange = { next ->
-                        if (next != app.settings.photoSort) {
-                            app.settings.updatePhotoSort(next)
-                            anchorIndex = 0
-                            anchorOffset = 0
-                            scrollPhotoFeedToTop = true
-                        }
-                    },
-                    showTraditional = showTraditional,
-                    hiddenTraditional = hiddenTraditional,
-                    onToggleTraditional = {
-                        // Same as a re-sort: the saved anchor indexes a list that just
-                        // changed, and a hidden character can't stay selected.
-                        settleTriage()
-                        app.settings.updateShowTraditionalFinds(!showTraditional)
-                        if (showTraditional) {
-                            val hidden = photoFinds.orEmpty().filter { it.isTraditionalOnly }.map { it.glyphId }
-                            selected = selected - hidden.toSet()
-                        }
-                        anchorIndex = 0
-                        anchorOffset = 0
-                        scrollPhotoFeedToTop = true
-                    },
-                    repository = repository,
-                    tts = tts,
-                    lookupStack = lookupStack,
-                    onArchived = { label ->
-                        scope.launch { snackbar.snack("Archived $label") }
-                    },
-                    onUseClipboard = { onQueryChange(it) },
+                    definitions = app.settings.showFindDefinitions,
                     onAllow = { requestOrOpenSettings(context, photoPermission) { permissionLauncher.launch(it) } },
-                    onRescan = { rescans++ },
+                    onStopScan = stopScan,
+                    onOpen = { lookupStack.push(LookupEntry(glyphId = it.glyphId, displayText = it.char)) },
                     onAdd = ::triageAdd,
                     onDismiss = ::triageDismiss,
                     onUndo = ::undoTriage,
@@ -639,90 +556,51 @@ fun SearchScreen(
                     selected = selected,
                     onLongPress = ::onPhotoLongPress,
                     onToggle = ::toggleSelected,
-                    onExitSelect = ::exitSelect,
-                    onToggleSelectAll = ::toggleSelectAll,
+                    modifier = Modifier.weight(1f),
                 )
-            } else if (answered != query && results.isEmpty() && wordHits.isEmpty()) {
-                Text(
-                    "Searching…",
-                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                    textAlign = TextAlign.Center,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else if (results.isEmpty() && wordHits.isEmpty()) {
-                Text(
-                    "No results for “$query”.",
-                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                    textAlign = TextAlign.Center,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                // Spec §9 ranking: characters (exact/pinyin/English) first, then words.
-                // The two searches land at different times; if word hits render first,
-                // LazyColumn anchors scroll to the words header and character rows added
-                // above it end up off-screen — so re-pin to the top on every result change.
-                val listState = rememberLazyListState()
-                LaunchedEffect(results, wordHits) { listState.scrollToItem(0) }
-                LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                    items(results, key = { it.glyphId }) { r ->
-                        SwipeRow(
-                            rightAction = AddAction,
-                            onSwipeRight = { fileAway(StudyItem.character(r.glyphId), r.char) },
-                        ) {
-                            ItemRow(
-                                text = r.char,
-                                secondaryText = r.tradChar,
-                                pinyin = r.primaryPinyin,
-                                gloss = r.definition?.let { displayGloss(it) },
-                                onClick = { openResult(LookupEntry(glyphId = r.glyphId, displayText = r.char)) },
-                            )
-                        }
-                        HorizontalDivider()
-                    }
-                    if (wordHits.isNotEmpty()) {
-                        item(key = "words-header") {
-                            Text(
-                                "Words",
-                                Modifier.padding(top = 10.dp, bottom = 2.dp),
-                                fontSize = 12.sp,
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        items(wordHits, key = { it.id }) { w ->
-                            SwipeRow(
-                                rightAction = AddAction,
-                                onSwipeRight = { fileAway(StudyItem.word(w.id), w.simp) },
-                            ) {
-                                ItemRow(
-                                    text = w.simp,
-                                    secondaryText = w.trad.takeIf { it != w.simp },
-                                    pinyin = w.pinyin,
-                                    gloss = w.gloss,
-                                    glossLines = 1,
-                                    onClick = { openResult(LookupEntry(wordId = w.id, displayText = w.simp)) },
-                                )
-                            }
-                            HorizontalDivider()
-                        }
-                    }
+                if (!finds.isNullOrEmpty()) {
+                    Text(
+                        if (selecting) "tap to select or deselect" else "hold to select, drag right to add, left to dismiss",
+                        Modifier.fillMaxWidth().topRule().padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = Type.caption, color = Ink.colors.muted, textAlign = TextAlign.End,
+                    )
                 }
             }
+            found.isEmpty && found.query != query -> Loading("Searching")
+            found.isEmpty -> StateRow(
+                R.drawable.ic_search_x,
+                "No results for “$query”",
+                Modifier.padding(10.dp),
+                caption = when {
+                    composeMode && composeParts.isNotEmpty() -> "no character has all of these parts"
+                    else -> found.close?.let { "close: $it" }
+                },
+                action = if (found.close != null) "Search" else null,
+                onAction = { found.close?.let(onQueryChange) },
+            )
+            else -> Results(found, filing, ::openResult)
         }
     }
 }
 
+private data class Found(
+    val query: String? = null,
+    val characters: List<SearchResult> = emptyList(),
+    val words: List<WordHit> = emptyList(),
+    /** A shorter query that does find something, when this one finds nothing. */
+    val close: String? = null,
+) {
+    val isEmpty get() = characters.isEmpty() && words.isEmpty()
+}
+
+private const val SEARCH_CHARACTERS = 50
+private const val SEARCH_WORDS = 50
+
+private fun shorterQueries(query: String): List<String> =
+    (1..3).map { query.trim().dropLast(it).trim() }.filter { it.length >= 2 }
+
 private fun hasPhotoPermission(context: Context) =
     ContextCompat.checkSelfPermission(context, photoPermission) == PackageManager.PERMISSION_GRANTED
-
-/** The screen's own horizontal padding. Named because the photo feed has to know how much
- * of the system's gesture strip this already clears (see [PhotoFeed]). */
-private val FEED_EDGE_PADDING = 16.dp
-
-/** Characters per row in the compact tile grid. Four rather than five because these tiles are
- * *dragged*, not just tapped: a wider tile lets the finger go down further from the screen
- * edge, and how much room it has on that side is exactly what decides whether the swipe can
- * reach its commit distance (see [SwipeTile]). */
-private const val FEED_COLUMNS = 4
 
 /** How long the feed must sit still — no swipe, no undo — before the cards that have been
  * triaged actually leave, when nothing else has settled them first. Long enough to reconsider
@@ -732,11 +610,6 @@ private const val FEED_COLUMNS = 4
  * sooner, because by then you are no longer looking at the cards. */
 private const val TRIAGE_SETTLE_MS = 10_000L
 
-/** The undo affordance on a triaged card. A glyph rather than a Material icon: the swipe
- * verbs are already drawn as text marks (＋, ✕), and material-icons-extended isn't a
- * dependency. */
-private const val UNDO_MARK = "↺"
-
 /**
  * A photo find that has been triaged but is still on screen: the write already happened, the
  * tile is holding its slot greyed out under an Undo target, and [undo] reverses the write if
@@ -744,50 +617,220 @@ private const val UNDO_MARK = "↺"
  */
 private data class PendingTriage(val action: SwipeAction, val undo: suspend () -> Unit)
 
-/**
- * The opening screen: everything the camera roll turned up, plus what you looked at recently.
- *
- * Two densities, one switch. By default each character is a bare **tile** — the glyph and
- * nothing else — because this feed is a triage queue: you are deciding *keep or drop* on
- * characters you photographed minutes ago, and you recognise them by shape. A full-width row
- * per character spent an entire line on one glyph and a word of pinyin. **Show definitions**
- * flips both sections back to rows carrying pinyin *and* meaning, for when you're reading
- * rather than triaging.
- *
- * Section headers stick to the top as you scroll, so a screen of bare glyphs always says
- * which pile you're looking at.
- *
- * A triaged card doesn't vanish: it stays in [finds], listed in [pending], greyed out under
- * an Undo target until the queue settles (see [TRIAGE_SETTLE_MS]). So the grid you are
- * swiping across holds still while you swipe it.
- *
- * finds == null means the scan is still running.
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PhotoFeed(
+private fun SearchBar(query: String, onQuery: (String) -> Unit, byParts: Boolean, parts: List<String>, onByParts: () -> Unit) {
+    val colors = Ink.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        InkField(
+            query, onQuery,
+            if (byParts) "Parts, such as 氵青" else "Character, pinyin or English",
+            Modifier.weight(1f), icon = R.drawable.ic_search, onClear = { onQuery("") },
+        )
+        Box(
+            Modifier.size(42.dp).clip(ControlShape).background(if (byParts) colors.accent else colors.control)
+                .toggleable(byParts, role = Role.Switch) { onByParts() },
+            contentAlignment = Alignment.Center,
+        ) { LineIcon(R.drawable.ic_blocks, "Find by parts", 18.dp, if (byParts) colors.onAccent else colors.ink) }
+    }
+    if (byParts && query.isNotBlank()) {
+        Text(
+            withCjk(if (parts.isEmpty()) "No parts typed yet, so this searches as usual" else "Characters that contain ${parts.joinToString(" and ")}"),
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp), style = Type.body, color = colors.muted,
+        )
+    }
+}
+
+private enum class Kind(val label: String) { ALL("All"), CHARACTERS("Characters"), WORDS("Words") }
+
+/** A search stops at a limit, and a count that reached it says so. */
+private fun counted(n: Int, limit: Int) = if (n >= limit) "$limit+" else "$n"
+
+@Composable
+private fun Results(found: Found, filing: Filing, onOpen: (LookupEntry) -> Unit) {
+    var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
+    var sort by rememberSaveable { mutableStateOf(PhotoSort.RECENT) }
+    val characters = if (kind == Kind.WORDS) emptyList() else sortFinds(found.characters, sort)
+    val words = when {
+        kind == Kind.CHARACTERS -> emptyList()
+        // The other two orders are the one the words arrive in, commonest first.
+        sort == PhotoSort.HSK -> found.words.sortedWith(compareBy(nullsLast()) { it.hsk })
+        else -> found.words
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val counts = mapOf(
+                    Kind.ALL to "", Kind.CHARACTERS to " " + counted(found.characters.size, SEARCH_CHARACTERS),
+                    Kind.WORDS to " " + counted(found.words.size, SEARCH_WORDS),
+                )
+                for (option in Kind.entries) {
+                    val on = option == kind
+                    Box(
+                        Modifier.heightIn(min = 36.dp).clip(ControlShape)
+                            .background(if (on) Ink.colors.accent else Ink.colors.control)
+                            .selectable(on, role = Role.Tab) { kind = option }.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(option.label + counts[option], style = Type.button, color = if (on) Ink.colors.onAccent else Ink.colors.ink) }
+                }
+            }
+            SortChoice(sort, { sort = it }, relevance = true)
+        }
+        // Re-pinned to the top on every change: the list otherwise keeps its place by row key, and
+        // rows added above that row end up off screen.
+        val listState = rememberLazyListState()
+        LaunchedEffect(found, kind, sort) { listState.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            items(characters, key = { it.glyphId }) { r ->
+                val add = { filing.add(StudyItem.character(r.glyphId), r.char); Unit }
+                SwipeRow(rightAction = AddAction, onSwipeRight = add) { CharacterResult(r, filing.has(r.glyphId), add, onOpen) }
+            }
+            if (words.isNotEmpty()) {
+                if (characters.isNotEmpty()) item(key = "words") { BandTitle("Words", inset = 12.dp) }
+                items(words, key = { it.id }) { w ->
+                    val add = { filing.add(StudyItem.word(w.id), w.simp); Unit }
+                    SwipeRow(rightAction = AddAction, onSwipeRight = add) {
+                        WordRow(
+                            w.simp, w.pinyin, w.gloss, minHeight = 40.dp, otherForm = w.trad.takeIf { it != w.simp },
+                            onClick = { onOpen(LookupEntry(wordId = w.id, displayText = w.simp)) },
+                        ) { AddMark(filing.has(w.id), w.simp, add) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterResult(r: SearchResult, filed: Boolean, onAdd: () -> Unit, onOpen: (LookupEntry) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().topRule().clickable { onOpen(LookupEntry(glyphId = r.glyphId, displayText = r.char)) }
+            .heightIn(min = 46.dp).padding(start = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BrushGlyph(r.char, 34.dp, parts = true)
+        r.tradChar?.let { Hanzi(it, 17, color = Ink.colors.muted) }
+        Pinyin(r.primaryPinyin.orEmpty(), 16, Modifier.widthIn(min = 44.dp, max = 90.dp))
+        Text(r.definition?.let { displayGloss(it) }.orEmpty(), Modifier.weight(1f), style = Type.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AddMark(filed, r.char, onAdd)
+    }
+}
+
+@Composable
+private fun RecentStrip(recent: List<SearchResult>, onOpen: (SearchResult) -> Unit) {
+    if (recent.isEmpty()) return
+    LazyRow(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics { contentDescription = "Recently viewed" },
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(recent, key = { it.glyphId }) { r ->
+            Box(
+                Modifier.size(width = 44.dp, height = 40.dp).clip(ControlShape).border(1.dp, Ink.colors.line, ControlShape).clickable { onOpen(r) },
+                contentAlignment = Alignment.Center,
+            ) { Hanzi(r.char, 20) }
+        }
+    }
+}
+
+@Composable
+private fun PhotoHeader(
+    count: Int?,
+    sort: PhotoSort,
+    onSort: (PhotoSort) -> Unit,
+    definitions: Boolean,
+    onDefinitions: () -> Unit,
+    showTraditional: Boolean,
+    hiddenTraditional: Int,
+    onTraditional: () -> Unit,
+    canScan: Boolean,
+    onScan: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().topRule().heightIn(min = 40.dp).padding(start = 12.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("From your photos", Modifier.weight(1f, fill = false), style = Type.rowStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (count != null && count > 0) Text("$count", style = Type.rowStrong, color = Ink.colors.muted)
+        }
+        SortChoice(sort, onSort) { close ->
+            InkMenuItem("Pinyin and meaning", { close(); onDefinitions() }, R.drawable.ic_list, selected = definitions)
+            InkMenuItem(
+                if (!showTraditional && hiddenTraditional > 0) "Traditional, $hiddenTraditional hidden" else "Traditional",
+                { close(); onTraditional() }, R.drawable.ic_layers, selected = showTraditional,
+            )
+        }
+        IconAction(R.drawable.ic_refresh_cw, "Scan photos again", onScan, tint = Ink.colors.muted, enabled = canScan, iconSize = 17.dp)
+    }
+}
+
+private fun PhotoSort.label(relevance: Boolean): String = when (this) {
+    PhotoSort.RECENT -> if (relevance) "Best match" else "Recent"
+    PhotoSort.HSK -> "HSK"
+    PhotoSort.FREQUENCY -> "Frequency"
+}
+
+@Composable
+private fun SortChoice(
+    sort: PhotoSort,
+    onSort: (PhotoSort) -> Unit,
+    relevance: Boolean = false,
+    more: (@Composable (close: () -> Unit) -> Unit)? = null,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ChoiceText(sort.label(relevance), { open = true }, "Sort")
+        InkMenu(open, { open = false }) {
+            for (option in PhotoSort.entries) {
+                InkMenuItem(option.label(relevance), { open = false; onSort(option) }, selected = option == sort)
+            }
+            if (more != null) {
+                Box(Modifier.fillMaxWidth().topRule().padding(top = 1.dp))
+                more { open = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectHeader(count: Int, all: Boolean, onClose: () -> Unit, onToggleAll: () -> Unit) {
+    Row(Modifier.fillMaxWidth().topRule().heightIn(min = 42.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(R.drawable.ic_x, "Done selecting", onClose)
+        Text("$count selected", Modifier.weight(1f), style = Type.rowStrong, maxLines = 1)
+        InkButton(if (all) "None" else "All", onToggleAll, onClickLabel = if (all) "Select none" else "Select all")
+    }
+}
+
+/**
+ * What the camera roll turned up, as a triage queue: keep or drop, on characters photographed
+ * minutes ago.
+ *
+ * A triaged tile doesn't vanish: it stays in [finds], listed in [pending], greyed out under an
+ * Undo target until the queue settles (see [TRIAGE_SETTLE_MS]). So the grid you are swiping
+ * across holds still while you swipe it. [finds] is null while the scan is still running.
+ */
+@Composable
+private fun PhotoGrid(
     listState: LazyListState,
     granted: Boolean,
     finds: List<SearchResult>?,
+    hiddenTraditional: Int,
     pending: Map<String, PendingTriage>,
     scanProgress: Pair<Int, Int>?,
-    recentlyViewed: List<SearchResult>,
-    activeListName: String?,
-    clipSuggestion: String?,
-    showDefinitions: Boolean,
-    onToggleDefinitions: () -> Unit,
-    sort: PhotoSort,
-    onSortChange: (PhotoSort) -> Unit,
-    showTraditional: Boolean,
-    hiddenTraditional: Int,
-    onToggleTraditional: () -> Unit,
-    repository: HanziRepository,
-    tts: MandarinTts,
-    lookupStack: LookupStack,
-    onArchived: (String) -> Unit,
-    onUseClipboard: (String) -> Unit,
+    definitions: Boolean,
     onAllow: () -> Unit,
-    onRescan: () -> Unit,
+    onStopScan: (() -> Unit)?,
+    onOpen: (SearchResult) -> Unit,
     onAdd: (SearchResult) -> Unit,
     onDismiss: (SearchResult) -> Unit,
     onUndo: (String) -> Unit,
@@ -795,472 +838,116 @@ private fun PhotoFeed(
     selected: Set<String>,
     onLongPress: (SearchResult) -> Unit,
     onToggle: (String) -> Unit,
-    onExitSelect: () -> Unit,
-    onToggleSelectAll: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // Back leaves the selection first. The query-clearing handler above this feed only
-    // applies once the feed itself is gone.
-    BackHandler(enabled = selecting) { onExitSelect() }
-    val orderedFinds = finds?.let { sortFinds(it, sort) }
-    val visibleIds = orderedFinds?.map { it.glyphId }.orEmpty()
-    val selectedCount = visibleIds.count { it in selected }
-    val allSelected = visibleIds.isNotEmpty() && selectedCount == visibleIds.size
-    val openFind: (SearchResult) -> Unit = { f ->
-        lookupStack.push(LookupEntry(glyphId = f.glyphId, displayText = f.char))
+    val state = Modifier.padding(horizontal = 10.dp)
+    if (!granted) {
+        Box(modifier) { StateRow(R.drawable.ic_image_off, "Photo access is off", state, tint = Ink.colors.warn, action = "Allow", onAction = onAllow) }
+        return
     }
-    val muted = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-    // Android's back-gesture strip owns the outer ~28dp of both screen edges: a drag that
-    // STARTS there belongs to the system, which is why the first and last tile columns could
-    // not be swiped at all however far you dragged them — the app never saw the gesture.
-    // Inset the feed by whatever this device actually reserves (0 on 3-button navigation) so
-    // no tile ever sits under the strip. Reserving it in the feed is better than asking for
-    // it back with systemGestureExclusion(), which is capped at 200dp per edge for the whole
-    // window — nowhere near a scrolling grid's worth of rows.
-    val gestureInsets = WindowInsets.systemGestures.asPaddingValues()
-    val layoutDirection = LocalLayoutDirection.current
-    val edgeInset = maxOf(
-        gestureInsets.calculateLeftPadding(layoutDirection),
-        gestureInsets.calculateRightPadding(layoutDirection),
-    ) - FEED_EDGE_PADDING
-    val gestureGap = edgeInset.coerceAtLeast(0.dp)
-    // Bottom inset so the last row of tiles can be scrolled clear of the floating Practice
-    // button instead of sitting permanently underneath it.
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(start = gestureGap, end = gestureGap, bottom = 76.dp),
-    ) {
-        clipSuggestion?.let { s ->
-            item(key = "clipboard") {
-                AssistChip(
-                    onClick = { onUseClipboard(s) },
-                    label = { Text("From clipboard: $s") },
-                )
-            }
+    if (finds == null) {
+        val title = scanProgress?.takeIf { it.second > 0 }?.let { (done, total) -> "Scanning photo $done of $total" } ?: "Looking for new photos"
+        Box(modifier) {
+            StateRow(R.drawable.ic_loader_circle, title, state, tint = Ink.colors.accent, action = onStopScan?.let { "Stop" }, onAction = { onStopScan?.invoke() })
         }
-        stickyHeader(key = "photos-header") {
-            // The sort joins this pinned header on its own row: the title row already
-            // holds the definitions switch and the rescan button, and a third control
-            // doesn't fit beside them. The select chrome replaces that title row rather
-            // than becoming its own list item — a row inserted above the finds would
-            // shift the saved scroll anchor onto a different character.
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                if (selecting && orderedFinds != null) {
-                    SelectModeHeader(selectedCount, allSelected, onExitSelect, onToggleSelectAll)
-                } else {
-                    FeedHeader("From your photos") {
-                        // The one control that changes what every row below looks like sits in the
-                        // header that's pinned while you scroll them.
-                        FilterChip(
-                            selected = showDefinitions,
-                            onClick = onToggleDefinitions,
-                            label = { Text("Definitions", fontSize = 12.sp) },
-                        )
-                        IconButton(onClick = onRescan, enabled = granted && orderedFinds != null) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Scan photos again")
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PhotoSortButton(sort, onSortChange)
-                    Spacer(Modifier.weight(1f))
-                    // Checked = traditional-only characters are listed. Off, the count says
-                    // how many are being held back, so nothing vanishes without a trace.
-                    FilterChip(
-                        selected = showTraditional,
-                        onClick = onToggleTraditional,
-                        label = {
-                            Text(
-                                if (showTraditional || hiddenTraditional == 0) "Traditional"
-                                else "Traditional · $hiddenTraditional hidden",
-                                fontSize = 12.sp,
-                            )
-                        },
-                    )
-                }
-            }
+        return
+    }
+    if (finds.isEmpty()) {
+        Box(modifier) {
+            StateRow(
+                R.drawable.ic_image,
+                if (hiddenTraditional > 0) "Only traditional characters, hidden" else "No new characters in your photos",
+                state,
+                caption = if (hiddenTraditional > 0) "$hiddenTraditional of them, shown from the sort menu" else "photos taken from here on are read when this tab opens",
+            )
         }
-        when {
-            !granted -> item(key = "grant") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Scan recent photos for characters.", fontSize = 13.sp, color = muted)
-                    TextButton(onClick = onAllow) { Text("Allow") }
-                }
-            }
-            orderedFinds == null -> item(key = "scanning") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val p = scanProgress
-                    if (p != null && p.second > 0) {
-                        LinearProgressIndicator(
-                            progress = p.first.toFloat() / p.second,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text("Scanning photo ${p.first} of ${p.second}…", fontSize = 12.sp, color = muted)
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Scanning recent photos…", fontSize = 12.sp, color = muted)
-                    }
-                }
-            }
-            orderedFinds.isEmpty() -> item(key = "empty") {
-                Text(
-                    "No characters in recent photos yet. Photograph something with Chinese " +
-                        "text on it, then tap ↻.",
-                    fontSize = 13.sp,
-                    color = muted,
-                )
-            }
-            else -> {
-                item(key = "swipe-hint") {
-                    val destination = activeListName?.let { "“$it”" } ?: "your list"
-                    Text(
-                        when {
-                            selecting -> "Tap a character to select or deselect it."
-                            showDefinitions ->
-                                "Swipe right to add to $destination, left to remove. " +
-                                    "Tap $UNDO_MARK to undo. Hold to select several."
-                            else ->
-                                "Drag a character to the edge of the screen — right adds it to " +
-                                    "$destination, left removes it. Tap $UNDO_MARK to undo. " +
-                                    "Hold to select several."
-                        },
-                        fontSize = 12.sp,
-                        color = muted,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
-                if (showDefinitions) {
-                    items(orderedFinds, key = { it.glyphId }) { f ->
-                        val triaged = pending[f.glyphId]
-                        if (triaged != null) {
-                            ItemRow(
-                                text = f.char,
-                                pinyin = f.primaryPinyin,
-                                gloss = f.definition?.let { displayGloss(it) },
-                                glossLines = 1,
-                                dimmed = true,
-                                onClick = { onUndo(f.glyphId) },
-                                trailing = {
-                                    TextButton(onClick = { onUndo(f.glyphId) }) {
-                                        Text("$UNDO_MARK Undo", color = triaged.action.color)
-                                    }
-                                },
-                            )
-                        } else {
-                            val swiping = !selecting
-                            SwipeRow(
-                                rightAction = if (swiping) AddAction else null,
-                                leftAction = if (swiping) RemoveAction else null,
-                                onSwipeRight = if (swiping) { { onAdd(f) } } else null,
-                                onSwipeLeft = if (swiping) { { onDismiss(f) } } else null,
-                                onClick = { if (selecting) onToggle(f.glyphId) else openFind(f) },
-                                onLongClick = { onLongPress(f) },
-                            ) {
-                                SelectableRow(selecting, f.glyphId in selected, { onToggle(f.glyphId) }) {
-                                    ItemRow(
-                                        text = f.char,
-                                        pinyin = f.primaryPinyin,
-                                        gloss = f.definition?.let { displayGloss(it) },
-                                        glossLines = 1,
-                                        onClick = { if (selecting) onToggle(f.glyphId) else openFind(f) },
-                                        ownClick = false,
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider()
-                    }
-                } else {
-                    // Chunked into fixed rows rather than a LazyVerticalGrid: a grid can't
-                    // nest inside this LazyColumn (unbounded height), and the column is what
-                    // gives the section headers their stickiness.
-                    items(orderedFinds.chunked(FEED_COLUMNS), key = { it.first().glyphId }) { row ->
-                        TileRow(row) { f ->
-                            val triaged = pending[f.glyphId]
+        return
+    }
+
+    // Android's back-gesture strip owns the outer edge of both sides of the screen: a drag that
+    // STARTS there belongs to the system, so a tile under it could not be swiped at all. Inset
+    // the grid by whatever this device actually reserves (0 on 3-button navigation). Reserving
+    // it here is better than asking for it back with systemGestureExclusion(), which is capped
+    // at 200dp per edge for the whole window.
+    val gestures = WindowInsets.systemGestures.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val edge = maxOf(gestures.calculateLeftPadding(direction), gestures.calculateRightPadding(direction)) / 2
+    val line = Ink.colors.line
+    BoxWithConstraints(modifier) {
+        val columns = ((maxWidth - edge * 2) / TILE_WIDTH).toInt().coerceAtLeast(4)
+        // Chunked rows rather than a LazyVerticalGrid, so the anchor that restores the scroll
+        // position is one index into one column.
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = edge)) {
+            items(finds.chunked(columns), key = { it.first().glyphId }) { row ->
+                Row(Modifier.fillMaxWidth().topRule().height(IntrinsicSize.Min)) {
+                    row.forEachIndexed { i, find ->
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().drawBehind {
+                                if (i > 0) drawLine(line, Offset.Zero, Offset(0f, size.height), 1.dp.toPx())
+                            },
+                        ) {
+                            val triaged = pending[find.glyphId]
+                            val chosen = find.glyphId in selected
                             if (triaged != null) {
-                                TriagedTile(f.char, triaged.action) { onUndo(f.glyphId) }
+                                TriagedTile(find, definitions, triaged.action) { onUndo(find.glyphId) }
                             } else {
-                                val swiping = !selecting
-                                val chosen = f.glyphId in selected
                                 SwipeTile(
-                                    key = f.glyphId,
-                                    rightAction = if (swiping) AddAction else null,
-                                    leftAction = if (swiping) RemoveAction else null,
-                                    onSwipeRight = if (swiping) { { onAdd(f) } } else null,
-                                    onSwipeLeft = if (swiping) { { onDismiss(f) } } else null,
-                                    onClick = { if (selecting) onToggle(f.glyphId) else openFind(f) },
-                                    onLongClick = { onLongPress(f) },
-                                    modifier = if (selecting) {
-                                        Modifier.semantics { this.selected = chosen }
-                                    } else {
-                                        Modifier
-                                    },
+                                    key = find.glyphId,
+                                    rightAction = AddAction.takeIf { !selecting },
+                                    leftAction = RemoveAction.takeIf { !selecting },
+                                    onSwipeRight = if (selecting) null else ({ onAdd(find) }),
+                                    onSwipeLeft = if (selecting) null else ({ onDismiss(find) }),
+                                    onClick = { if (selecting) onToggle(find.glyphId) else onOpen(find) },
+                                    onLongClick = { onLongPress(find) },
+                                    modifier = if (selecting) Modifier.semantics { this.selected = chosen } else Modifier,
                                 ) {
-                                    Box {
-                                        CharacterTile(f.char)
-                                        if (selecting) TileCheck(chosen)
+                                    Box(if (selecting && chosen) Modifier.background(Ink.colors.accentSoft) else Modifier) {
+                                        FindTile(find, definitions)
+                                        if (selecting) CheckMark(chosen, Modifier.align(Alignment.TopEnd).padding(3.dp))
                                     }
                                 }
                             }
                         }
                     }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        if (recentlyViewed.isNotEmpty()) {
-            stickyHeader(key = "recent-header") { FeedHeader("Recently viewed") }
-            if (showDefinitions) {
-                items(recentlyViewed, key = { "recent-${it.glyphId}" }) { r ->
-                    ItemRow(
-                        text = r.char,
-                        pinyin = r.primaryPinyin,
-                        gloss = r.definition?.let { displayGloss(it) },
-                        glossLines = 1,
-                        onClick = { lookupStack.push(LookupEntry(glyphId = r.glyphId, displayText = r.char)) },
-                    )
-                    HorizontalDivider()
-                }
-            } else {
-                // No swipe verbs here: this section is a way back to what you were reading,
-                // not a queue to triage.
-                items(
-                    recentlyViewed.chunked(FEED_COLUMNS),
-                    key = { "recent-${it.first().glyphId}" },
-                ) { row ->
-                    TileRow(row) { r -> CharacterTile(r.char) { lookupStack.push(LookupEntry(glyphId = r.glyphId, displayText = r.char)) } }
-                }
-            }
-        }
-        item(key = "hint") {
-            Column {
-                Text(
-                    "Type a character (请), pinyin (qing), or English (feeling).",
-                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                    textAlign = TextAlign.Center,
-                    color = muted,
-                )
-                Spacer(Modifier.height(24.dp))
-            }
-        }
     }
 }
 
-private val PhotoSort.label: String
-    get() = when (this) {
-        PhotoSort.RECENT -> "Recent"
-        PhotoSort.HSK -> "HSK"
-        PhotoSort.FREQUENCY -> "Frequency"
-    }
+private val TILE_WIDTH = 60.dp
 
 @Composable
-private fun PhotoSortButton(sort: PhotoSort, onSortChange: (PhotoSort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) {
-            Text("${sort.label} ▾", fontSize = 13.sp)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (option in PhotoSort.entries) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            option.label,
-                            fontWeight = if (option == sort) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    },
-                    onClick = {
-                        onSortChange(option)
-                        open = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-/** A pinned section header. Opaque on purpose — a transparent sticky header lets the tiles
- * scroll through the title behind it. */
-@Composable
-private fun FeedHeader(title: String, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth()
-            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
-            .padding(top = 6.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun FindTile(find: SearchResult, definitions: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = if (definitions) 74.dp else 54.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        SectionTitle(title)
-        Spacer(Modifier.weight(1f))
-        actions()
-    }
-}
-
-/** One row of the tile grid, padded out so a short last row's tiles keep their size instead
- * of stretching to fill the width. */
-@Composable
-private fun <T> TileRow(items: List<T>, tile: @Composable (T) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (item in items) Box(Modifier.weight(1f)) { tile(item) }
-        repeat(FEED_COLUMNS - items.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-/** A character on its own — the whole tile. Square so the grid reads as a grid.
- *  No [onClick] when a parent [SwipeTile] owns the press, so a long-press can reach it. */
-@Composable
-private fun CharacterTile(char: String, onClick: (() -> Unit)? = null) {
-    val base = Modifier.fillMaxWidth().aspectRatio(1f)
-    Card(if (onClick != null) base.clickable(onClick = onClick) else base) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(char, fontSize = 30.sp)
+        Hanzi(find.char, 30)
+        if (definitions) {
+            Pinyin(find.primaryPinyin.orEmpty(), 13)
+            Text(
+                find.definition?.let { shortGloss(displayGloss(it)) }.orEmpty(),
+                style = Type.small, color = Ink.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-    }
-}
-
-/** Corner mark plus a wash on the chosen tiles, so a selection stays readable as glyphs. */
-@Composable
-private fun BoxScope.TileCheck(checked: Boolean) {
-    if (checked) {
-        Box(
-            Modifier.matchParentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AddAction.color.copy(alpha = 0.18f)),
-        )
-    }
-    Box(
-        Modifier
-            .align(Alignment.TopEnd)
-            .padding(4.dp)
-            .size(18.dp)
-            .clip(CircleShape)
-            .background(if (checked) AddAction.color else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-            .border(
-                1.dp,
-                if (checked) AddAction.color else MaterialTheme.colorScheme.outline,
-                CircleShape,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) Text("✓", color = Color.White, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun SelectModeHeader(
-    count: Int,
-    allSelected: Boolean,
-    onClose: () -> Unit,
-    onToggleAll: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.Filled.Close, contentDescription = "Done selecting")
-        }
-        Text(
-            "·  $count selected  ·",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-        Spacer(Modifier.weight(1f))
-        TextButton(
-            onClick = onToggleAll,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            Text(if (allSelected && count > 0) "Select none" else "Select all", maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun RowScope.BulkBarButton(
-    action: SwipeAction,
-    label: String,
-    count: Int,
-    onClick: () -> Unit,
-) {
-    val on = count > 0
-    TextButton(
-        enabled = on,
-        onClick = onClick,
-        modifier = Modifier.weight(1f),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-    ) {
-        Text(
-            "${action.icon} $label" + if (on) " ($count)" else "",
-            color = if (on) action.color else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            maxLines = 1,
-        )
     }
 }
 
 /**
- * A tile whose character has been triaged and is waiting to leave.
- *
- * It keeps its slot, and the character stays visible under the wash — faded, not replaced, so
- * you can still see *which* one you just swiped — with the undo mark over it in the colour of
- * the verb that fired: green for added, red for removed. Tapping anywhere on it takes the
- * action back.
+ * A tile whose character has been triaged and is waiting to leave. It keeps its slot, and the
+ * character stays visible under the wash, faded rather than replaced, so you can still see
+ * *which* one you just swiped. Tapping anywhere on it takes the action back.
  */
 @Composable
-private fun TriagedTile(char: String, action: SwipeAction, onUndo: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().aspectRatio(1f)
-            .clickable(onClickLabel = "Undo") { onUndo() },
+private fun TriagedTile(find: SearchResult, definitions: Boolean, action: SwipeAction, onUndo: () -> Unit) {
+    Box(
+        Modifier.background(action.color.copy(alpha = 0.16f)).clickable(onClickLabel = "Undo ${action.label}", onClick = onUndo),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.fillMaxSize().background(action.color.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(char, fontSize = 30.sp, color = LocalContentColor.current.copy(alpha = 0.28f))
-            Text(UNDO_MARK, fontSize = 30.sp, color = action.color.copy(alpha = 0.85f))
-        }
+        Box(Modifier.alpha(0.28f)) { FindTile(find, definitions) }
+        LineIcon(R.drawable.ic_undo_2, "Undo", 26.dp, action.color)
     }
-}
-
-/** The ⓘ attributions element (spec §15/§16): every data source in the pack with its
- * license, straight from the pack's own source table, plus the bundled font. */
-@Composable
-private fun AttributionsDialog(repository: HanziRepository, onDismiss: () -> Unit) {
-    val sources by produceState(initialValue = emptyList<SourceInfo>()) {
-        value = withContext(Dispatchers.IO) { repository.sources() }
-    }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        title = { Text("Data sources") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (s in sources) {
-                    Column {
-                        Text(s.name, fontSize = 14.sp)
-                        Text(
-                            "${s.license} · ${s.version}",
-                            fontSize = 12.sp,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Text(
-                    "Scheduling: FSRS-6 (Open Spaced Repetition, MIT). UI typeface: Noto " +
-                        "Sans CJK SC (SIL OFL 1.1). App icon strokes: makemeahanzi/" +
-                        "hanzi-writer-data, from Arphic KaiTi fonts (Arphic Public " +
-                        "License). Full license texts ship in the project's LICENSES/ " +
-                        "directory.",
-                    fontSize = 12.sp,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    )
 }

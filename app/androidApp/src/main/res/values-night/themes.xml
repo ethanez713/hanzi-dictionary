@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark-mode counterpart of the base theme: without it the window background
-         behind Compose is white (the values/ theme is Light), which flashes through
-         on every launch and navigation transition when the app renders dark. -->
-    <style name="Theme.HanziDictionary" parent="android:Theme.Material.NoActionBar" />
+    <!-- The window before Compose draws, in the paper colour of ui/Theme.kt, so a launch never
+         flashes another one. AppTheme does the rest. -->
+    <style name="Theme.HanziDictionary" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#17110C</item>
+        <item name="android:colorBackground">#17110C</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
 </resources>

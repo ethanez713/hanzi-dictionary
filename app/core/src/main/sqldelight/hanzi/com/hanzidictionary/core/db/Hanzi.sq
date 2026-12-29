@@ -240,6 +240,9 @@ simplificationEdgesAmong:
 SELECT from_glyph, to_glyph FROM variant_edge
 WHERE relation = 'simplification' AND from_glyph IN :ids AND to_glyph IN :ids;
 
+glyphCount:
+SELECT COUNT(*) FROM glyph;
+
 -- Words containing :glyphId, most-common first: corpus frequency (OpenSubtitles),
 -- HSK level as tiebreak/fallback, then shorter words.
 wordsForGlyph:

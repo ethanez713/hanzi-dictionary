@@ -29,6 +29,9 @@ app/gradlew -p app :core:test                       # fast, pure-JVM unit tests 
 app/gradlew -p app :core:test :androidApp:assembleDebug   # full build + tests
 ```
 
+- `:androidApp:assembleSample` builds the app under its own id with invented data; `SampleActivity`
+  lists the states it can be put in. Anything that grades, archives, deletes or scans is tried
+  there, and README screenshots come from it.
 - Add a `:core` test for any new transition; they run on real fixtures with no device. Don't boot
   the emulator for logic checks.
 
@@ -81,6 +84,28 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   update the `CREATE TABLE` in `User.sq` for fresh installs. `StudyRepositoryTest`'s
   migration test upgrades a hand-built v1 DB through to the current version — keep it green.
 
+## Design: ink on scroll paper
+
+- **One palette, in `ui/Theme.kt`** (`Ink.colors`, light and dark), copied by hand into
+  `res/values{,-night}/nudge.xml` for the widget and the reminder and into `themes.xml` for the
+  launch window: change them together. No `Color(0x…)` in a screen. Everything is warm: no blue,
+  links included.
+- **Red means the part that gives the meaning, plain ink the part that gives the sound, brown is
+  pinyin.** Red also carries the one primary action, "Again" and a high miss rate, never decoration.
+  Every state is said in words or a mark as well as colour; text keeps 4.5:1.
+- **Piazzolla SemiBold** for titles, headings and pinyin; **Instrument Sans** for everything else;
+  Chinese through `Hanzi`/`withCjk`, never a bare `Text`. A large single character is drawn from
+  its brush strokes (`BrushGlyph`), falling back to the font when the pack has no outline.
+- **Build from `ui/Parts.kt`** (`InkScreen`, `ScreenHeader`, `Panel`, `StateRow`, `InkButton`,
+  `InkMenu`, `InkDialog`, `Segmented`…). Corners are 4dp for panels, 6dp for controls. Rows are
+  36–48dp with 12dp side padding, every tap target at least 40dp. Icons are Lucide drawables.
+- **Dense and plain.** Labels are nouns and figures, buttons are verbs; no headline sentences,
+  slogans or illustrations. Study and lookup pages show no scheduling figures: the Study header's
+  "N left" is the only status there, and nothing on a card ever says new, due or ahead. Streak,
+  goal, heatmap and mastery belong to the Library.
+- **The background is one solid colour.** No grain, mottling, gradient or vignette, however faint:
+  texture behind text distracts the reader. The paper is in the colour, the ink and the frame.
+
 ## Conventions & patterns (match these)
 
 - **Gesture grammar, app-wide:** right = affirm (knew it / add / archive), left = negative
@@ -93,24 +118,24 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   fire one by accident while scrolling. Changes go through an explicit edit mode (three-dots →
   Edit): a checkbox per row and a bottom bar with bulk Archive / Remove, each with an Undo
   snackbar. Don't bring `SwipeRow` back there.
-- **Grading is swipe-only, and only two grades.** Left/right/up on the practice card are the
-  *whole* grading interface — no grade buttons beside them, and **no Hard/Easy anywhere**
-  (`Fsrs.kt` still implements all four ratings; the UI only ever emits `AGAIN` and `GOOD`).
-  The widget's two gutters mirror exactly this. Don't reintroduce a tappable grade — a screen
-  offering both input systems teaches neither.
+- **Two grades and a skip, by swipe or button.** Again, Skip and Knew sit under the practice card
+  and do exactly what left, up and right do; the card's menu and Settings hide them, and the
+  swipes work either way. **No Hard/Easy anywhere** (`Fsrs.kt` implements all four ratings; the UI
+  only ever emits `AGAIN` and `GOOD`). The widget and the reminder offer the same two grades. A
+  grade can be undone from the Study header until the card is graded elsewhere (`undoGrade`).
 - **Three tabs, and a lookup is a layer over one of them — never a destination.** `AppRoot`
   holds `Tab.STUDY/DICTIONARY/LIBRARY`, a `LookupStack` per tab, and one `AppOverlay`
   (Settings / Archive / ListEdit) above them all; there is no nav graph and no back stack.
-  Tapping a component chip, word row, search result or photo tile pushes a level onto that
-  tab's lookup sheet, which carries its own trail and a chip back to the suspended card.
+  Tapping a component tile, word row, search result or photo tile pushes a level onto that
+  tab's lookup sheet, which covers the tab and carries its own trail and a way back to the suspended card.
   System back pops a trail level, then dismisses the sheet — it never leaves the tab. A
   surface that needs the whole screen is an `AppOverlay`, not a fourth tab.
-- **The practice card uses structure, not headings.** Its revealed side is bands split by
-  hairlines (`CardRule`) — answer, components, words, sentences. Don't add section labels
-  back. The glyph sits in a fixed 200dp zone and must not move when the card flips: revealed
-  content only ever grows *below* it. That side scrolls and is meant to fill —
-  `CARD_WORDS`/`CARD_SENTENCE_LIMIT` cap what a dense character can pour out rather than
-  setting a target, and dead space under a truncated card is a bug.
+- **The practice card uses structure, not headings.** Its front is the character alone in a
+  double-ruled frame. On the flip the character shrinks into the top corner and the answer comes up
+  around it (`FlipLeaf`), then bands split by hairlines: components, words, sentences. Don't add
+  section labels. The back scrolls and is meant to fill: `CARD_WORDS`/`CARD_SENTENCE_LIMIT` cap
+  what a dense character can pour out rather than setting a target, and dead space under a
+  truncated card is a bug.
 - **Which flashcard is on screen is a *pin*, not composable state** (`CardPin` +
   `deckOpenedAt` in `:core`, held on `HanziApp` for the life of the process). Decks get rebuilt
   constantly — a photo find filed, a list switched, the screen disposed when you open a
@@ -130,7 +155,8 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   character is the "Open character page" link at the head of that page; a part with no sound or
   meaning role opens its character directly. Don't route the card back to the character page.
 - **The family page (`ComponentFamily.kt`) is a reading surface and ignores study state** — no
-  known-first ordering, no archive or deck markers. Members are HSK characters ordered by the
+  known-first ordering, no archive or deck markers, no counts. Its Study button deals the side
+  shown. Members are HSK characters ordered by the
   corpus rank of their commonest word, nothing else. Sound groups are toneless syllables;
   meaning groups are makemeahanzi's per-character hints, which ship as `role_hint` claims
   (`radicals.role_hint_rows`) because the Dong override replaces the claim that used to carry
@@ -154,9 +180,9 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   data URI, so `FLAG_UPDATE_CURRENT` can't rewrite it) and are dropped if the card has moved on;
   neither grades an item archived since it was dealt.
 
-- **The study-reminder notification is the widget, enlarged — same verbs, same hand-off.** Two
-  grade gutters (Again/Good, no Hard/Easy) either side of the card, graded in place by
-  `NudgeReceiver` (`origin = 'notification'`); tapping the card opens it through the *widget's*
+- **The study-reminder notification is the widget, enlarged — same verbs, same hand-off.** Again and
+  Knew grade in place through `NudgeReceiver` (`origin = 'notification'`); Reveal, or tapping the
+  card, opens it through the *widget's*
   intent extras (`EXTRA_PRACTICE_ITEM`/`_KIND`), plus `EXTRA_PRACTICE_SHEET = false` so it lands on
   the revealed flashcard alone rather than the widget's lookup sheet over it. The channel is
   `IMPORTANCE_LOW` with vibration/sound off (channel settings are frozen once created — change
@@ -165,11 +191,9 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   open one back after a swipe-away (interval, default 4 h, both modes) and `MainActivity` hides it
   only while the app is foregrounded; the hourly `NudgeWorker` only gathers inputs. A
   notification layout is `RemoteViews`, so the widget's whitelist-of-view-classes rule applies.
-  **It wears the app's design language, not the widget's:** amber/jade gutters, a paper0 card,
-  colours from `res/values{,-night}/nudge.xml` (a copy of the `Theme.kt` tokens — change both
-  together), and every text run drawn by `NudgeArt` as a tinted alpha-mask bitmap in the bundled
-  fonts (Noto CJK / Piazzolla / Plex Mono / Instrument Sans), since RemoteViews TextViews only get
-  system fonts. Keep those bitmaps small — they ride the ~1 MB binder parcel of every notify().
+  **Widget and reminder wear the app's design:** colours from `nudge.xml`, and every text run and
+  character drawn by `CardArt` as a tinted alpha-mask bitmap, since RemoteViews TextViews only get
+  system fonts. Keep those bitmaps small: they ride the ~1 MB binder parcel of every notify().
 - **Engagement mechanics are display-only.** The streak, daily goal, heatmap, milestones and
   the evening streak reminder read `review_log` through `Streak.kt` (a study day is ≥1 review with
   `origin <> 'triage'`) and never feed scheduling or gate a card. The reminder stays on the silent
@@ -189,8 +213,8 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
   that row's post-review stability trustworthy. Origins `final` and `audit` are real retrievals
   and count toward mastery. Constants are anchored in `docs/research/flashcard-retirement.md` §F.
 - **The thin-deck rule decides when the app prompts for new words** (`newWordGap` in
-  `DeckHealth.kt`). The prompt and a quieter manual "add new words" link both live on the Study
-  deck strip; the manual link is always there once the deck has loaded and opens the same triage
+  `DeckHealth.kt`). The prompt appears on Study, and the card's menu
+  always has "Add new words", which opens the same triage
   sized by the user's batch setting (`AppSettings`). Triage right is "know, don't add to deck":
   it archives the word ungraded, and the archive spot-check tests the claim. This is the reverse
   of the photo feed, where right adds.
@@ -198,10 +222,10 @@ installed app upgrades in place. Schema version = number of `.sqm` files + 1.
 ### Home-screen widget — platform constraints that bite
 
 - **`RemoteViews` gets taps only — no gestures/drag.** The app's swipe verbs become tap
-  zones (two grade gutters — Again / Good — plus a middle card that flips then opens).
+  zones (✗ for Again, ✓ for Good, and the card, which flips then opens).
 - **`RemoteViews` inflates only a whitelist of view classes.** A bare `<View>` throws
   `Class not allowed to be inflated` → launcher shows "Couldn't add widget." Use
-  `TextView`/`ImageView`/`LinearLayout`/etc. only (a 1dp `TextView` is the divider trick).
+  `TextView`/`ImageView`/`LinearLayout`/etc. only.
 - **You cannot trigger the widget from the shell** (`APPWIDGET_UPDATE` is a protected
   broadcast → `SecurityException`). Verify by having the user place it, then read
   `shared_prefs/practice_widget.xml` and `review_log.origin='widget'` via `run-as`.

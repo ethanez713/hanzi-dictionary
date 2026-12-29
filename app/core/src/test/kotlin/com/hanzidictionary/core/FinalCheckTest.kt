@@ -183,9 +183,9 @@ class FinalCheckTest {
     fun theArchiveRowSaysReadyOrTheWaitOrWhatCanBeSpotChecked() {
         assertEquals("Nothing to check yet", finalCheckStatusLabel(FinalCheckStatus(0, null, 0)))
         assertEquals("1 ready", finalCheckStatusLabel(FinalCheckStatus(1, 12, 0)))
-        assertEquals("3 ready · 2 archived to spot-check", finalCheckStatusLabel(FinalCheckStatus(3, 4, 2)))
+        assertEquals("3 ready, 2 archived to spot-check", finalCheckStatusLabel(FinalCheckStatus(3, 4, 2)))
         assertEquals("Next in 1 day", finalCheckStatusLabel(FinalCheckStatus(0, 1, 0)))
-        assertEquals("Next in 4 days · 12 archived to spot-check", finalCheckStatusLabel(FinalCheckStatus(0, 4, 12)))
+        assertEquals("Next in 4 days, 12 archived to spot-check", finalCheckStatusLabel(FinalCheckStatus(0, 4, 12)))
         assertEquals("1 archived to spot-check", finalCheckStatusLabel(FinalCheckStatus(0, null, 1)))
     }
 

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose supplies the real theming (AppTheme in ui/Theme.kt); this
-         is just the launch/base theme the manifest points at. -->
-    <style name="Theme.HanziDictionary" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window before Compose draws, in the paper colour of ui/Theme.kt, so a launch never
+         flashes another one. AppTheme does the rest. -->
+    <style name="Theme.HanziDictionary" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#E9DBBD</item>
+        <item name="android:colorBackground">#E9DBBD</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
 </resources>

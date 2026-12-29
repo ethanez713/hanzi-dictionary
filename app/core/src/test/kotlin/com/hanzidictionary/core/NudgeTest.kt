@@ -5,7 +5,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -252,57 +251,30 @@ class NudgeTest {
     }
 
     @Test
-    fun titleRotatesDailyAndPluralisesTheCount() {
-        assertNotEquals(nudgeTitle(10, 3), nudgeTitle(11, 3), "same wording two days running")
-        assertEquals(nudgeTitle(10, 3), nudgeTitle(10 + 4, 3), "cycles through the four variants")
-        assertTrue(nudgeTitle(0, 1).contains("1 card") && !nudgeTitle(0, 1).contains("cards"))
-        assertTrue(nudgeTitle(0, 7).contains("7 cards"))
-    }
-
-    @Test
-    fun streakTitleRotatesByDayAndEmbedsTheLength() {
-        assertNotEquals(streakNudgeTitle(10, 6), streakNudgeTitle(11, 6))
-        assertEquals(streakNudgeTitle(10, 6), streakNudgeTitle(14, 6))
-        assertEquals(
-            listOf(
-                "Keep your 6-day streak",
-                "Day 7 is one card away",
-                "6 days running — don't stop now",
-                "One card keeps your 6-day streak",
-            ),
-            (0 until 4).map { streakNudgeTitle(it, 6) },
-        )
-        assertEquals("Day 2 is one card away", streakNudgeTitle(1, 1))
-        assertEquals("1 day running — don't stop now", streakNudgeTitle(2, 1))
-        assertTrue((0 until 4).all { title ->
-            val text = streakNudgeTitle(title, 6)
-            text.contains("6") || text.contains("7")
-        })
+    fun theTitleCountsTheCards() {
+        assertEquals("1 card", nudgeTitle(1))
+        assertEquals("7 cards", nudgeTitle(7))
+        assertEquals("6-day streak, nothing studied today", streakNudgeTitle(6))
     }
 
     @Test
     fun theDoneLineNamesTheStreakOnlyWhenThereIsOne() {
-        assertEquals("All caught up · 1 reviewed", nudgeDoneTitle(1, 0))
-        assertEquals("All caught up · 3 reviewed", nudgeDoneTitle(3, 0))
-        assertEquals("All caught up · 1 reviewed · 1-day streak", nudgeDoneTitle(1, 1))
-        assertEquals("All caught up · 3 reviewed · 5-day streak", nudgeDoneTitle(3, 5))
+        assertEquals("1 reviewed", nudgeDoneTitle(1, 0))
+        assertEquals("3 reviewed, 5-day streak", nudgeDoneTitle(3, 5))
     }
 
     @Test
     fun theStatusLineNamesTheStreakAndTodaysGoal() {
         assertNull(nudgeStatusLine(0, 0L, 20, streakInTitle = false))
-        assertEquals("12/20", nudgeStatusLine(0, 12L, 20, streakInTitle = false))
-        assertEquals("1-day streak · 1/20", nudgeStatusLine(1, 1L, 20, streakInTitle = false))
-        assertEquals("5-day streak · 12/20", nudgeStatusLine(5, 12L, 20, streakInTitle = false))
-        assertEquals("5-day streak · 0/20", nudgeStatusLine(5, 0L, 20, streakInTitle = false))
+        assertEquals("12 of 20 today", nudgeStatusLine(0, 12L, 20, streakInTitle = false))
+        assertEquals("1 of 20 today, 1-day streak", nudgeStatusLine(1, 1L, 20, streakInTitle = false))
+        assertEquals("0 of 20 today, 5-day streak", nudgeStatusLine(5, 0L, 20, streakInTitle = false))
     }
 
     @Test
     fun theStatusLineDropsTheStreakWhenTheTitleAlreadySaysIt() {
-        // "Keep your 5-day streak" over "5-day streak · 0/20" would say the run twice.
-        assertEquals("0/20", nudgeStatusLine(5, 0L, 20, streakInTitle = true))
-        assertEquals("12/20", nudgeStatusLine(5, 12L, 20, streakInTitle = true))
-        assertEquals("3/20", nudgeStatusLine(0, 3L, 20, streakInTitle = true))
+        assertEquals("0 of 20 today", nudgeStatusLine(5, 0L, 20, streakInTitle = true))
+        assertEquals("3 of 20 today", nudgeStatusLine(0, 3L, 20, streakInTitle = true))
         assertNull(nudgeStatusLine(0, 0L, 20, streakInTitle = true))
     }
 

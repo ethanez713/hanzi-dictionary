@@ -155,7 +155,15 @@ data class WordPage(
     val chars: List<WordCharView>,  // distinct constituent characters, in order
     val sentences: List<SentenceExample>,  // Tatoeba examples using this word
     val lookAlikes: List<LookAlike>,  // characters easily confused with this word's characters
-)
+) {
+    /** How [char] is read in this word; null where the pinyin doesn't split one syllable to a character. */
+    fun syllableOf(char: String): String? {
+        val syllables = pinyin?.split(" ").orEmpty()
+        if (syllables.size != simp.codePointCount(0, simp.length)) return null
+        val at = listOf(simp, trad).map { it.indexOf(char) to it }.firstOrNull { it.first >= 0 } ?: return null
+        return syllables.getOrNull(at.second.codePointCount(0, at.first))
+    }
+}
 
 /** A character a learner might confuse with another — a shape near-twin, a character sharing
  * a big component, or a phonetic-series sibling — carrying enough to teach the difference at

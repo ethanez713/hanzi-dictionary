@@ -1,35 +1,28 @@
 package com.hanzidictionary.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,13 +33,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hanzidictionary.app.HanziApp
+import com.hanzidictionary.app.R
 import com.hanzidictionary.app.widget.PracticeWidgetUpdater
 import com.hanzidictionary.core.CardState
 import com.hanzidictionary.core.DeckSource
@@ -65,8 +69,8 @@ import kotlinx.coroutines.withContext
 private enum class ListSort(val label: String) {
     RECENT("Recently added"),
     OLDEST("Oldest added"),
-    MISSED_PCT("Most missed (%)"),
-    MISSED_COUNT("Most missed (#)"),
+    MISSED_PCT("Most missed %"),
+    MISSED_COUNT("Most missed"),
 }
 
 /** Missed share of reviews, rounded. 0 (rather than null) for an ungraded card, so it sorts
@@ -87,6 +91,9 @@ private data class Loaded(
     val mastery: Map<String, Mastery>,
     /** Item id -> when it was filed into the list, for the "date added" sort. */
     val addedAt: Map<String, Long>,
+    val isActive: Boolean,
+    /** Cards a session on this list would deal now, which the day's cap on new cards limits. */
+    val deckSize: Int,
 )
 
 /**
@@ -100,7 +107,6 @@ private data class Loaded(
  * Archived members stay visible at the bottom rather than vanishing: the list is a record
  * of what you studied, and seeing the pile grow is the reward.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListDetailScreen(
     listId: Long,
@@ -127,6 +133,8 @@ fun ListDetailScreen(
     // want to see. Missed-rate sorts stay available for deciding what's shaky.
     var sort by remember { mutableStateOf(ListSort.RECENT) }
     var sortMenuOpen by remember { mutableStateOf(false) }
+    var isActive by remember { mutableStateOf(false) }
+    var deckSize by remember { mutableIntStateOf(0) }
     var showArchived by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -153,6 +161,8 @@ fun ListDetailScreen(
                 cardStates = app.studyRepository.cardStates(items.map { it.itemId }),
                 mastery = app.studyRepository.masteryFor(items.map { it.itemId }),
                 addedAt = app.studyRepository.addedAtInList(listId),
+                isActive = app.studyRepository.activeListId() == listId,
+                deckSize = app.studyRepository.buildDeck(items).size,
             )
         }
         name = loaded.name
@@ -161,12 +171,14 @@ fun ListDetailScreen(
         cardStates = loaded.cardStates
         mastery = loaded.mastery
         addedAt = loaded.addedAt
+        isActive = loaded.isActive
+        deckSize = loaded.deckSize
         itemsLoaded = true
     }
 
-    /** "Archived Foo" for one, "Archived 3 items" for several. */
+    /** "Foo archived" for one, "3 items archived" for several. */
     fun describe(verb: String, items: List<ItemSummary>) =
-        if (items.size == 1) "$verb ${items[0].text}" else "$verb ${items.size} items"
+        if (items.size == 1) "${items[0].text} $verb" else "${items.size} items $verb"
 
     fun archive(items: List<ItemSummary>) {
         if (items.isEmpty()) return
@@ -176,7 +188,7 @@ fun ListDetailScreen(
             selected = emptySet()
             refresh++
             PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack(describe("Archived", items), action = "Undo")) {
+            if (snackbar.snack(describe("archived everywhere", items), action = "Undo")) {
                 withContext(Dispatchers.IO) { undos.forEach { app.studyRepository.undoArchive(it) } }
                 refresh++
                 PracticeWidgetUpdater.refresh(context)
@@ -194,7 +206,7 @@ fun ListDetailScreen(
             selected = emptySet()
             refresh++
             PracticeWidgetUpdater.refresh(context)
-            if (snackbar.snack(describe("Removed", items), action = "Undo")) {
+            if (snackbar.snack(describe("removed from this list", items), action = "Undo")) {
                 withContext(Dispatchers.IO) {
                     for (i in items) {
                         app.studyRepository.addToList(listId, i.item, filedAt[i.item.itemId] ?: System.currentTimeMillis())
@@ -210,7 +222,7 @@ fun ListDetailScreen(
         val count = minOf(items.size, LESSON_EXPORT_WORDS)
         clipboard.setText(AnnotatedString(lessonPrompt(items)))
         scope.launch {
-            snackbar.snack("Copied ${if (count == 1) "1 word" else "$count words"}. Paste into any AI chat.")
+            snackbar.snack("${if (count == 1) "1 word" else "$count words"} copied, to paste into an AI chat")
         }
     }
 
@@ -244,294 +256,265 @@ fun ListDetailScreen(
         selected = if (id in selected) selected - id else selected + id
     }
 
-    Scaffold(
-        snackbarHost = { AppSnackbarHost(snackbar) },
-        topBar = {
+    InkScreen(
+        snackbar = snackbar,
+        header = {
             if (editing) {
-                TopAppBar(
-                    title = { Text(if (selectedCount == 0) "Select items" else "$selectedCount selected") },
-                    navigationIcon = {
-                        IconButton(onClick = { editing = false; selected = emptySet() }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Done editing")
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                selected = if (allShownSelected) emptySet()
-                                else (shownLearning + shownArchived).map { it.item.itemId }.toSet()
-                            },
-                        ) { Text(if (allShownSelected && selectedCount > 0) "Select none" else "Select all") }
-                    },
-                )
+                Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(start = 2.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(R.drawable.ic_x, "Done editing", { editing = false; selected = emptySet() })
+                    Text("$selectedCount selected", Modifier.weight(1f), style = Type.page, maxLines = 1)
+                    InkButton(
+                        if (allShownSelected && selectedCount > 0) "None" else "All",
+                        {
+                            selected = if (allShownSelected) emptySet()
+                            else (shownLearning + shownArchived).map { it.item.itemId }.toSet()
+                        },
+                        height = 36.dp, onClickLabel = "Select all or none",
+                    )
+                }
             } else {
-                TopAppBar(
-                    title = { Text(name.ifBlank { "List" }) },
-                    navigationIcon = { BackButton(onBack) },
-                    actions = {
-                        TextButton(onClick = { onPractice(DeckSource.UserList(listId, name)) }) {
-                            Text("▶ Practice")
+                ScreenHeader(name.ifBlank { "List" }, onBack) {
+                    InkButton(
+                        "Study $deckSize", { onPractice(DeckSource.UserList(listId, name)) },
+                        primary = true, enabled = deckSize > 0, height = 36.dp,
+                    )
+                    Box {
+                        IconAction(R.drawable.ic_ellipsis_vertical, "List options", { menuOpen = true })
+                        InkMenu(menuOpen, { menuOpen = false }) {
+                            fun pick(action: () -> Unit): () -> Unit = { menuOpen = false; action() }
+                            InkMenuItem("Edit", pick { editing = true }, R.drawable.ic_check, enabled = learning.isNotEmpty() || archived.isNotEmpty())
+                            InkMenuItem("Copy for a lesson", pick { copyForLesson(shownLearning) }, R.drawable.ic_copy, enabled = shownLearning.isNotEmpty())
+                            InkMenuItem("Rename", pick { renaming = true }, R.drawable.ic_pencil)
+                            InkMenuItem(
+                                if (isActive) "Stop using as the active list" else "Make this the active list",
+                                pick {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { app.studyRepository.setActiveListId(if (isActive) null else listId) }
+                                        refresh++
+                                        PracticeWidgetUpdater.refresh(context)
+                                    }
+                                },
+                                R.drawable.ic_badge_check,
+                            )
+                            InkMenuItem("Delete list", pick { confirmDelete = true }, R.drawable.ic_trash_2)
                         }
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "List options")
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Edit") },
-                                onClick = { menuOpen = false; editing = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Copy for a lesson") },
-                                enabled = shownLearning.isNotEmpty(),
-                                onClick = { menuOpen = false; copyForLesson(shownLearning) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Rename") },
-                                onClick = { menuOpen = false; renaming = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete list") },
-                                onClick = { menuOpen = false; confirmDelete = true },
-                            )
-                        }
-                    },
-                )
+                    }
+                }
             }
         },
         bottomBar = {
             if (editing) {
-                BottomAppBar {
+                BulkBar {
                     // Archive is meaningless for a row already archived, so it counts (and
-                    // enables on) only the Studying part of the selection.
-                    TextButton(
-                        enabled = selectedLearning.isNotEmpty(),
-                        onClick = { archive(selectedLearning) },
-                    ) {
-                        Text(
-                            "${ArchiveAction.icon} Archive" +
-                                if (selectedLearning.isNotEmpty()) " (${selectedLearning.size})" else "",
-                            color = if (selectedLearning.isNotEmpty()) ArchiveAction.color
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(
-                        enabled = selectedCount > 0,
-                        onClick = { remove(selectedLearning + selectedArchived) },
-                    ) {
-                        Text(
-                            "${RemoveAction.icon} Remove" +
-                                if (selectedCount > 0) " ($selectedCount)" else "",
-                            color = if (selectedCount > 0) RemoveAction.color
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(
-                        enabled = selectedCount > 0,
-                        onClick = { copyForLesson(selectedLearning + selectedArchived) },
-                    ) { Text("Copy") }
+                    // enables on) only the studying part of the selection.
+                    BulkButton(ArchiveAction, "Archive", selectedLearning.size) { archive(selectedLearning) }
+                    BulkButton(RemoveAction, "Remove", selectedCount) { remove(selectedLearning + selectedArchived) }
+                    BulkButton(CopyAction, "Copy", selectedCount) { copyForLesson(selectedLearning + selectedArchived) }
                 }
             }
         },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            if (learning.isEmpty() && archived.isEmpty() && itemsLoaded) {
-                item {
-                    Text(
-                        "Nothing in this list yet. Swipe right on a character or word " +
-                            "anywhere in the app to file it here.",
-                        Modifier.padding(top = 32.dp),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (learning.isNotEmpty()) {
-                item {
+    ) {
+        if (!itemsLoaded) {
+            Loading()
+            return@InkScreen
+        }
+        if (learning.isEmpty() && archived.isEmpty()) {
+            StateRow(
+                R.drawable.ic_list, "Nothing in ${name.ifBlank { "this list" }}",
+                Modifier.padding(10.dp), caption = "words are added from the Dictionary, a lesson or your photos",
+            )
+            return@InkScreen
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item(key = "summary") {
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionTitle("Studying (${learning.size})")
-                        Spacer(Modifier.weight(1f))
-                        Box {
-                            TextButton(onClick = { sortMenuOpen = true }) {
-                                Text("${sort.label} ▾", fontSize = 13.sp)
-                            }
-                            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                                for (option in ListSort.entries) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                option.label,
-                                                fontWeight = if (option == sort) FontWeight.Bold else FontWeight.Normal,
-                                            )
-                                        },
-                                        onClick = { sort = option; sortMenuOpen = false },
-                                    )
-                                }
+                        Figure(learning.size, "studying")
+                        if (readyCount > 0) {
+                            Figure(
+                                readyCount, "ready", Ink.colors.ok,
+                                Modifier.heightIn(min = 40.dp).toggleable(showReadyOnly, role = Role.Switch) { readyOnly = it },
+                                underlined = showReadyOnly,
+                            )
+                        }
+                        Figure(archived.size, "archived")
+                    }
+                    Box {
+                        ChoiceText(sort.label, { sortMenuOpen = true }, "Sort")
+                        InkMenu(sortMenuOpen, { sortMenuOpen = false }) {
+                            for (option in ListSort.entries) {
+                                InkMenuItem(option.label, { sort = option; sortMenuOpen = false }, selected = option == sort)
                             }
                         }
                     }
                 }
             }
-            if (readyCount > 0) {
-                item {
-                    TextButton(onClick = { readyOnly = !readyOnly }) {
-                        Text(
-                            if (showReadyOnly) "Ready to archive · $readyCount — show all"
-                            else "Ready to archive · $readyCount",
-                            fontSize = 13.sp,
-                            color = KnewAction.color,
-                        )
+            if (shownLearning.any { (cardStates[it.item.itemId]?.reviews ?: 0) > 0 }) {
+                item(key = "columns") {
+                    Row(Modifier.fillMaxWidth().topRule().heightIn(min = 24.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        Text("knew, missed", style = Type.caption, color = Ink.colors.muted)
+                        Text("missed %", Modifier.padding(start = 14.dp), style = Type.caption, color = Ink.colors.muted)
                     }
                 }
             }
+            val mostReviews = shownLearning.maxOfOrNull { cardStates[it.item.itemId]?.reviews ?: 0 } ?: 0
             items(shownLearning, key = { it.item.itemId }) { summary ->
-                SelectableRow(editing, summary.item.itemId in selected, { toggle(summary) }) {
-                    ItemRow(
-                        text = summary.text,
-                        secondaryText = summary.secondaryText,
-                        pinyin = summary.pinyin,
-                        gloss = summary.gloss,
-                        glossLines = 1,
-                        onClick = { if (editing) toggle(summary) else onOpenItem(summary.item) },
-                        trailing = {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                MasteryTag(mastery[summary.item.itemId])
-                                KnewMissedTrailing(cardStates[summary.item.itemId])
-                            }
-                        },
-                    )
-                }
-                HorizontalDivider()
+                val id = summary.item.itemId
+                StudyingRow(
+                    summary, cardStates[id], mastery[id], mostReviews,
+                    editing = editing, chosen = id in selected,
+                    onClick = { if (editing) toggle(summary) else onOpenItem(summary.item) },
+                )
             }
             if (archived.isNotEmpty()) {
-                item {
-                    TextButton(onClick = { showArchived = !showArchived }) {
-                        Text(
-                            if (showArchived) "Archived (${archived.size}) ▴"
-                            else "Archived (${archived.size}) ▾",
-                        )
+                item(key = "archived") {
+                    Row(
+                        Modifier.fillMaxWidth().topRule()
+                            .clickable(role = Role.Button, onClickLabel = if (showArchived) "Collapse" else "Expand") { showArchived = !showArchived }
+                            .semantics { stateDescription = if (showArchived) "Expanded" else "Collapsed" }
+                            .heightIn(min = 42.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Archived ${archived.size}", Modifier.weight(1f), style = Type.section)
+                        LineIcon(if (showArchived) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, 16.dp, Ink.colors.muted)
                     }
                 }
                 if (showArchived) {
                     items(archived, key = { "archived-${it.item.itemId}" }) { summary ->
-                        SelectableRow(editing, summary.item.itemId in selected, { toggle(summary) }) {
-                            ItemRow(
-                                text = summary.text,
-                                secondaryText = summary.secondaryText,
-                                pinyin = summary.pinyin,
-                                gloss = summary.gloss,
-                                glossLines = 1,
-                                dimmed = true,
-                                onClick = { if (editing) toggle(summary) else onOpenItem(summary.item) },
-                                trailing = {
-                                    Text(
-                                        "✓",
-                                        fontSize = 15.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                            )
-                        }
-                        HorizontalDivider()
+                        StudyingRow(
+                            summary, null, null, 0,
+                            editing = editing, chosen = summary.item.itemId in selected, archived = true,
+                            onClick = { if (editing) toggle(summary) else onOpenItem(summary.item) },
+                        )
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 
     if (renaming) {
-        var draft by remember { mutableStateOf(name) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Rename list") },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    singleLine = true,
-                    label = { Text("Name") },
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = draft.isNotBlank(),
-                    onClick = {
-                        val newName = draft.trim()
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                app.studyRepository.renameList(listId, newName)
-                            }
-                            renaming = false
-                            refresh++
-                        }
-                    },
-                ) { Text("Rename") }
-            },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
-        )
+        ListNameDialog("Rename list", "Rename", initial = name, onDismiss = { renaming = false }) { newName ->
+            scope.launch {
+                withContext(Dispatchers.IO) { app.studyRepository.renameList(listId, newName) }
+                renaming = false
+                refresh++
+            }
+        }
     }
-
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete “$name”?") },
-            text = {
-                Text(
-                    "The list goes away. Nothing you've archived as known is lost, and the " +
-                        "characters themselves stay in the dictionary.",
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { app.studyRepository.deleteList(listId) }
-                        confirmDelete = false
-                        PracticeWidgetUpdater.refresh(context)
-                        onBack()
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        DeleteListDialog(name, onDismiss = { confirmDelete = false }) {
+            scope.launch {
+                withContext(Dispatchers.IO) { app.studyRepository.deleteList(listId) }
+                confirmDelete = false
+                PracticeWidgetUpdater.refresh(context)
+                onBack()
+            }
+        }
+    }
+}
+
+private val CopyAction = SwipeAction("Copy", R.drawable.ic_copy, SwipeAction.Tone.PLAIN)
+
+@Composable
+private fun Figure(n: Int, label: String, color: Color? = null, modifier: Modifier = Modifier, underlined: Boolean = false) {
+    Row(modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        val decoration = if (underlined) TextDecoration.Underline else null
+        Text("$n", style = Type.sans(13, 17, FontWeight.Bold), color = color ?: Ink.colors.ink, textDecoration = decoration)
+        Text(label, style = Type.body, color = color ?: Ink.colors.muted, textDecoration = decoration)
+    }
+}
+
+@Composable
+private fun StudyingRow(
+    summary: ItemSummary,
+    card: CardState?,
+    mastery: Mastery?,
+    mostReviews: Int,
+    editing: Boolean,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    archived: Boolean = false,
+) {
+    val colors = Ink.colors
+    Row(
+        Modifier.fillMaxWidth().topRule()
+            .then(if (chosen && editing) Modifier.background(colors.accentSoft) else Modifier)
+            .then(if (editing) Modifier.checkable(chosen, onToggle = onClick) else Modifier.clickable(onClick = onClick))
+            .heightIn(min = 43.dp).padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (editing) CheckMark(chosen)
+        Row(
+            Modifier.weight(1f).alpha(if (archived) 0.6f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Hanzi(summary.text, if (summary.item.isWord) 22 else 28, Modifier.widthIn(max = 130.dp))
+                summary.secondaryText?.let { Hanzi(it, 14, color = colors.muted) }
+            }
+            Column(Modifier.weight(1f)) {
+                summary.pinyin?.let { Pinyin(it, 16) }
+                summary.gloss?.let { Text(it, style = Type.caption, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        when {
+            archived -> LineIcon(R.drawable.ic_check, "Archived", 16.dp, colors.faint)
+            else -> Column(horizontalAlignment = Alignment.End) {
+                Record(card, mostReviews)
+                MasteryTag(mastery)
+            }
+        }
+    }
+}
+
+/**
+ * Knew and missed, as counts, a bar as long as the card has been reviewed, and the missed share:
+ * the signal for which words are safe to archive and which are still shaky. Blank until graded.
+ */
+@Composable
+private fun Record(card: CardState?, mostReviews: Int) {
+    if (card == null || card.reviews == 0) return
+    val colors = Ink.colors
+    val missed = missedPercent(card)
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = "knew ${card.recalled}, missed ${card.lapses}, $missed% missed" },
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${card.recalled}", style = Type.caption)
+        Row(Modifier.width((BAR_LONGEST * card.reviews.coerceAtMost(REVIEWS_AT_LONGEST) / mostReviews.coerceIn(1, REVIEWS_AT_LONGEST)).coerceAtLeast(6.dp)).height(8.dp).clip(CircleShape)) {
+            if (card.recalled > 0) Box(Modifier.weight(card.recalled.toFloat()).fillMaxHeight().background(colors.ok))
+            if (card.lapses > 0) Box(Modifier.weight(card.lapses.toFloat()).fillMaxHeight().background(colors.meaning))
+        }
+        Text("${card.lapses}", style = Type.caption)
+        Text(
+            "$missed%", Modifier.widthIn(min = 44.dp), style = Type.sans(14, 18, FontWeight.Bold), textAlign = TextAlign.End,
+            color = if (missed > 45) colors.meaning else if (missed > 20) colors.warn else colors.muted,
         )
     }
 }
 
-/** A one-word verdict from [masteryOf]: ready to archive, merely learned, or a card that
- * keeps getting missed. Silent for everything still unremarkable. */
+private val BAR_LONGEST = 76.dp
+
+/** One card reviewed far more than the rest would otherwise shrink every other bar to a dot. */
+private const val REVIEWS_AT_LONGEST = 25
+
+/** A one-word verdict from [masteryOf][com.hanzidictionary.core.masteryOf]: ready to archive,
+ * merely learned, or a card that keeps getting missed. Silent for everything unremarkable. */
 @Composable
 private fun MasteryTag(m: Mastery?) {
     val (label, color) = when {
         m == null -> return
-        m.level == MasteryLevel.RETIRE_READY -> "ready" to KnewAction.color
-        m.level == MasteryLevel.LEARNED -> "learned" to MaterialTheme.colorScheme.onSurfaceVariant
-        m.struggling -> "struggling" to MissedAction.color
+        m.level == MasteryLevel.RETIRE_READY -> "ready" to Ink.colors.ok
+        m.level == MasteryLevel.LEARNED -> "learned" to Ink.colors.muted
+        m.struggling -> "struggling" to Ink.colors.meaning
         else -> return
     }
-    Text(label, fontSize = 11.sp, color = color)
+    Text(label, style = Type.small, color = color)
 }
-
-/**
- * Right-justified per-word knew/missed, at a glance next to every card in "Studying" — the
- * signal for which words are safe to archive versus still shaky. Blank until the card has
- * been graded at least once; a word you haven't reviewed yet has no knew/missed to report.
- */
-@Composable
-private fun KnewMissedTrailing(card: CardState?) {
-    if (card == null || card.reviews == 0) return
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("✓${card.recalled}", fontSize = 13.sp, color = KnewAction.color)
-        Text("✗${card.lapses}", fontSize = 13.sp, color = MissedAction.color)
-        Text(
-            "(${missedPercent(card)}%)",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-

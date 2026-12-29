@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DarkColors from ui/Theme.kt; see values/nudge.xml. -->
-    <color name="nudge_paper">#232019</color>
-    <color name="nudge_border">#423D34</color>
-    <color name="nudge_ink">#F7F4ED</color>
-    <color name="nudge_text_muted">#B4AEA2</color>
-    <color name="nudge_text_faint">#9A9385</color>
-    <color name="nudge_amber_bg">#3E2D07</color>
-    <color name="nudge_amber_ink">#FFD98A</color>
-    <color name="nudge_jade_bg">#123A2C</color>
-    <color name="nudge_jade_ink">#8FE9C4</color>
-    <color name="nudge_accent">#DD7A32</color>
+    <!-- DarkInk from ui/Theme.kt; see values/nudge.xml. -->
+    <color name="nudge_card">#2C221A</color>
+    <color name="nudge_border">#3B2F23</color>
+    <color name="nudge_ink">#F0E3CA</color>
+    <color name="nudge_text_muted">#BCA98C</color>
+    <color name="nudge_pinyin">#D9B27C</color>
+    <color name="nudge_meaning">#EC7A5C</color>
+    <color name="nudge_meaning_bg">#472E23</color>
+    <color name="nudge_ok">#AFBC72</color>
+    <color name="nudge_ok_bg">#403927</color>
+    <color name="nudge_control">#41372D</color>
+    <color name="nudge_accent">#E8795A</color>
 </resources>

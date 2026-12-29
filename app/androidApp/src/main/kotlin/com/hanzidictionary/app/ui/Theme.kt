@@ -1,6 +1,15 @@
 package com.hanzidictionary.app.ui
 
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.fonts.SystemFonts
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -9,193 +18,208 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
 import com.hanzidictionary.app.R
 import com.hanzidictionary.app.ThemeMode
+import java.util.Locale
 
-/** Noto Sans CJK: bundled for offline use and to avoid tofu on CJK Extension characters
- * (the system font drops them). Used only where text may contain CJK; latin UI text uses
- * the Ethan system fonts below. */
-val NotoCjk = FontFamily(Font(R.font.noto_sans_cjk_sc))
+/** Screen, sheet and section titles, and all pinyin. */
+val Piazzolla = FontFamily(Font(R.font.piazzolla_semibold, FontWeight.SemiBold))
 
-/** Piazzolla: high-contrast transitional serif, used for screen titles and display text. */
-val Piazzolla = FontFamily(
-    Font(R.font.piazzolla_regular, FontWeight.Normal),
-    Font(R.font.piazzolla_semibold, FontWeight.SemiBold),
-)
-
-/** Instrument Sans: clean geometric sans, used for dense UI text and controls. */
+/** Everything else in Latin script: rows, buttons, labels, numbers. */
+@OptIn(ExperimentalTextApi::class)
 val InstrumentSans = FontFamily(
-    Font(R.font.instrument_sans_regular, FontWeight.Normal),
-    Font(R.font.instrument_sans_medium, FontWeight.Medium),
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        Font(
+            R.font.instrument_sans,
+            weight,
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+        )
+    },
 )
 
-/** IBM Plex Mono: used for anything numeric or key-like — pinyin, counts, intervals,
- * HSK bands, eyebrow labels. */
-val PlexMono = FontFamily(
-    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
-)
+/**
+ * Chinese text. The phone's own serif face suits the paper look and costs the APK nothing; the
+ * bundled Noto Sans CJK stands behind it for the rare characters it lacks, and in front of it on
+ * phones older than Android 10, which cannot build a fallback chain.
+ */
+object CjkTypeface {
+    @Volatile private var cached: Typeface? = null
 
-// ── Ethan design-system color tokens ─────────────────────────────────────────
+    fun get(context: Context): Typeface = cached ?: synchronized(this) {
+        cached ?: load(context.applicationContext).also { cached = it }
+    }
 
-/** Full Ethan design-system token set, provided via [LocalEthanColors].
- * M3's ColorScheme handles M3 components; this carries the tokens that custom
- * composables reference directly. Ramp numbers are *roles*, not lightness. */
+    private fun load(context: Context): Typeface {
+        val bundled = requireNotNull(ResourcesCompat.getFont(context, R.font.noto_sans_cjk_sc))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return bundled
+        return runCatching { serifOverBundled(context) }.getOrNull() ?: bundled
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun serifOverBundled(context: Context): Typeface? {
+        val serif = SystemFonts.getAvailableFonts()
+            .filter { it.file?.name.orEmpty().let { n -> "Serif" in n && "CJK" in n } }
+            .filter { font -> (0 until font.localeList.size()).any { font.localeList[it].isSimplifiedChinese() } }
+            .minByOrNull { kotlin.math.abs(it.style.weight - 500) } ?: return null
+        val bundled = android.graphics.fonts.Font.Builder(context.resources, R.font.noto_sans_cjk_sc).build()
+        return Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(serif).build())
+            .addCustomFallback(android.graphics.fonts.FontFamily.Builder(bundled).build())
+            .build()
+    }
+
+    private fun Locale.isSimplifiedChinese() = language == "zh" && (script == "Hans" || script.isEmpty() && country !in setOf("TW", "HK", "MO"))
+}
+
+val LocalCjk = staticCompositionLocalOf<FontFamily> { FontFamily.Serif }
+
+/** Ink on scroll paper. Red is meaning, plain ink is sound, brown is pinyin. */
 @Immutable
-data class EthanColors(
-    val paper0: Color, val paper1: Color, val paper2: Color,
-    val ink900: Color, val ink800: Color, val ink700: Color,
-    val ink600: Color, val ink500: Color, val ink400: Color,
-    val ink300: Color, val ink200: Color, val ink100: Color, val ink050: Color,
-    val orange700: Color, val orange600: Color, val orange500: Color,
-    val orange400: Color, val orange200: Color, val orange100: Color, val orange050: Color,
-    val jade600: Color, val jade500: Color, val jade100: Color,
-    val amber600: Color, val amber500: Color, val amber100: Color,
-    val textHeading: Color, val textBody: Color, val textMuted: Color, val textFaint: Color,
-    val textAccent: Color, val textLink: Color,
-    val borderSubtle: Color, val borderDefault: Color, val borderStrong: Color,
-    val surfaceAccentSoft: Color, val onAccent: Color, val onAccentSoft: Color,
-    val onAccentSoftMuted: Color, val knob: Color,
-    val inkRule: Color, val inkRuleStrong: Color, val scrim: Color,
-    val underlineInk: Color, val accent: Color,
+data class InkColors(
+    val paper: Color,
+    val ink: Color,
+    val muted: Color,
+    /** Icons and outlines only: it falls short of text contrast on the lighter panels. */
+    val faint: Color,
+    val panel: Color,
+    val control: Color,
+    val line: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val meaning: Color,
+    val meaningSoft: Color,
+    val soundSoft: Color,
+    val pinyin: Color,
+    val ok: Color,
+    val okSoft: Color,
+    val warn: Color,
+    val sheet: Color,
+    val menu: Color,
+    val scrim: Color,
     val isDark: Boolean,
 )
 
-private val LightColors = EthanColors(
-    paper0 = Color(0xFFFDFCF9),
-    paper1 = Color(0xFFF8F6F1),
-    paper2 = Color(0xFFF1EDE5),
-    ink900 = Color(0xFF211D18), ink800 = Color(0xFF2E2924), ink700 = Color(0xFF3E3830),
-    ink600 = Color(0xFF574F45), ink500 = Color(0xFF70685B), ink400 = Color(0xFF93897A),
-    ink300 = Color(0xFFB5AC9C), ink200 = Color(0xFFD8D1C5), ink100 = Color(0xFFE8E2D8),
-    ink050 = Color(0xFFF2EFE8),
-    orange700 = Color(0xFF944A17), orange600 = Color(0xFFBF6321), orange500 = Color(0xFFDD7A32),
-    orange400 = Color(0xFFE9A05E), orange200 = Color(0xFFF4D2AC), orange100 = Color(0xFFFBE8D6),
-    orange050 = Color(0xFFFDF5EE),
-    jade600 = Color(0xFF0B6E5D), jade500 = Color(0xFF0E8A73), jade100 = Color(0xFFDCF0EB),
-    amber600 = Color(0xFF8A6403), amber500 = Color(0xFFF0C41A), amber100 = Color(0xFFFDF4CB),
-    textHeading = Color(0xFF211D18), textBody = Color(0xFF3E3830),
-    textMuted = Color(0xFF574F45), textFaint = Color(0xFF70685B),
-    textAccent = Color(0xFF944A17), textLink = Color(0xFF944A17),
-    borderSubtle = Color(0xFFE8E2D8), borderDefault = Color(0xFFD8D1C5),
-    borderStrong = Color(0xFF93897A),
-    surfaceAccentSoft = Color(0xFFFDF5EE),
-    onAccent = Color(0xFFFFF8F1), onAccentSoft = Color(0xFF944A17),
-    onAccentSoftMuted = Color(0xFF8A6440), knob = Color(0xFFFDFCF9),
-    inkRule = Color(0x24211D18), inkRuleStrong = Color(0x48211D18),
-    scrim = Color(0x52211D18), underlineInk = Color(0xFFDD7A32),
-    accent = Color(0xFFDD7A32),
-    isDark = false,
-)
-
-private val DarkColors = EthanColors(
-    paper0 = Color(0xFF232019),
-    paper1 = Color(0xFF1A1712),
-    paper2 = Color(0xFF12100C),
-    ink900 = Color(0xFFF7F4ED), ink800 = Color(0xFFE8E3DA), ink700 = Color(0xFFD6D0C5),
-    ink600 = Color(0xFFB4AEA2), ink500 = Color(0xFF9A9385), ink400 = Color(0xFF6F6A5E),
-    ink300 = Color(0xFF565046), ink200 = Color(0xFF423D34), ink100 = Color(0xFF322E27),
-    ink050 = Color(0xFF2A2620),
-    orange700 = Color(0xFFF6C08B), orange600 = Color(0xFFEE9E4E), orange500 = Color(0xFFDD7A32),
-    orange400 = Color(0xFFC4682A), orange200 = Color(0xFF493B31), orange100 = Color(0xFF372F28),
-    orange050 = Color(0xFF2E2925),
-    jade600 = Color(0xFF8FE9C4), jade500 = Color(0xFF33B98A), jade100 = Color(0xFF123A2C),
-    amber600 = Color(0xFFFFD98A), amber500 = Color(0xFFE5AF2B), amber100 = Color(0xFF3E2D07),
-    textHeading = Color(0xFFF7F4ED), textBody = Color(0xFFD6D0C5),
-    textMuted = Color(0xFFB4AEA2), textFaint = Color(0xFF9A9385),
-    textAccent = Color(0xFFF6C08B), textLink = Color(0xFFF6C08B),
-    borderSubtle = Color(0xFF322E27), borderDefault = Color(0xFF423D34),
-    borderStrong = Color(0xFF7F7869),
-    surfaceAccentSoft = Color(0xFF2E2925),
-    onAccent = Color(0xFFFFF8F1), onAccentSoft = Color(0xFFEAB988),
-    onAccentSoftMuted = Color(0xFFC3A184), knob = Color(0xFFFFF8F1),
-    inkRule = Color(0x24F7F4ED), inkRuleStrong = Color(0x42F7F4ED),
-    scrim = Color(0xA8080705), underlineInk = Color(0xFFDD7A32),
-    accent = Color(0xFFDD7A32),
+private val DarkInk = InkColors(
+    paper = Color(0xFF17110C),
+    ink = Color(0xFFF0E3CA),
+    muted = Color(0xFFBCA98C),
+    faint = Color(0xFF92806A),
+    panel = Color(0x0DFFEED0),
+    control = Color(0x1AFFEED0),
+    line = Color(0xFF3B2F23),
+    accent = Color(0xFFE8795A),
+    onAccent = Color(0xFF260B04),
+    accentSoft = Color(0x2BE8795A),
+    meaning = Color(0xFFEC7A5C),
+    meaningSoft = Color(0x24E8795A),
+    soundSoft = Color(0x1AF0E3CA),
+    pinyin = Color(0xFFD9B27C),
+    ok = Color(0xFFAFBC72),
+    okSoft = Color(0x26AFBC72),
+    warn = Color(0xFFDDA94A),
+    sheet = Color(0xFF211913),
+    menu = Color(0xFF2C221A),
+    scrim = Color(0x99080503),
     isDark = true,
 )
 
-val LocalEthanColors = staticCompositionLocalOf { LightColors }
+private val LightInk = InkColors(
+    paper = Color(0xFFE9DBBD),
+    ink = Color(0xFF231A12),
+    muted = Color(0xFF64503A),
+    faint = Color(0xFF7D684E),
+    panel = Color(0x75FFFAEA),
+    control = Color(0x215C401C),
+    line = Color(0xFFCDB98F),
+    accent = Color(0xFFA62C1B),
+    onAccent = Color(0xFFFFF5E2),
+    accentSoft = Color(0x1AA62C1B),
+    meaning = Color(0xFFA62C1B),
+    meaningSoft = Color(0x14A62C1B),
+    soundSoft = Color(0x14231A12),
+    pinyin = Color(0xFF7A4A17),
+    ok = Color(0xFF4C5A21),
+    okSoft = Color(0x1F4C5A21),
+    warn = Color(0xFF80500C),
+    sheet = Color(0xFFF3E8CF),
+    menu = Color(0xFFF6ECD6),
+    scrim = Color(0x66231A12),
+    isDark = false,
+)
 
-/** Shortcut inside composables: `LocalEthanColors.current` → `eth`. */
-object EthanTheme {
-    val colors: EthanColors
-        @Composable @ReadOnlyComposable get() = LocalEthanColors.current
+private val LocalInk = staticCompositionLocalOf { LightInk }
+
+object Ink {
+    val colors: InkColors
+        @Composable @ReadOnlyComposable get() = LocalInk.current
 }
 
-// ── Material 3 color mappings ─────────────────────────────────────────────────
-
-private fun ethanToM3Light() = lightColorScheme(
-    primary           = LightColors.accent,
-    onPrimary         = LightColors.onAccent,
-    primaryContainer  = LightColors.orange100,
-    onPrimaryContainer = LightColors.orange700,
-    secondary         = LightColors.ink600,
-    onSecondary       = LightColors.paper0,
-    secondaryContainer = LightColors.ink100,
-    onSecondaryContainer = LightColors.ink900,
-    background        = LightColors.paper1,
-    onBackground      = LightColors.ink900,
-    surface           = LightColors.paper0,
-    onSurface         = LightColors.ink900,
-    surfaceVariant    = LightColors.paper2,
-    onSurfaceVariant  = LightColors.ink600,
-    outline           = LightColors.borderDefault,
-    outlineVariant    = LightColors.borderSubtle,
-    error             = Color(0xFF5326FF),
-    onError           = Color(0xFFFFFFFF),
+private fun InkColors.asMaterial() = (if (isDark) darkColorScheme() else lightColorScheme()).copy(
+    primary = accent,
+    onPrimary = onAccent,
+    primaryContainer = menu,
+    onPrimaryContainer = accent,
+    secondary = muted,
+    onSecondary = paper,
+    secondaryContainer = menu,
+    onSecondaryContainer = ink,
+    tertiary = pinyin,
+    onTertiary = paper,
+    tertiaryContainer = menu,
+    onTertiaryContainer = pinyin,
+    background = paper,
+    onBackground = ink,
+    surface = menu,
+    onSurface = ink,
+    surfaceVariant = sheet,
+    onSurfaceVariant = muted,
+    surfaceTint = menu,
+    surfaceContainer = menu,
+    surfaceContainerLow = menu,
+    surfaceContainerHigh = menu,
+    surfaceContainerHighest = sheet,
+    inverseSurface = ink,
+    inverseOnSurface = paper,
+    outline = faint,
+    outlineVariant = line,
+    error = accent,
+    onError = onAccent,
+    scrim = scrim,
 )
 
-private fun ethanToM3Dark() = darkColorScheme(
-    primary           = DarkColors.accent,
-    onPrimary         = DarkColors.onAccent,
-    primaryContainer  = DarkColors.orange100,
-    onPrimaryContainer = DarkColors.orange700,
-    secondary         = DarkColors.ink600,
-    onSecondary       = DarkColors.paper0,
-    secondaryContainer = DarkColors.ink100,
-    onSecondaryContainer = DarkColors.ink900,
-    background        = DarkColors.paper1,
-    onBackground      = DarkColors.ink900,
-    surface           = DarkColors.paper0,
-    onSurface         = DarkColors.ink900,
-    surfaceVariant    = DarkColors.paper2,
-    onSurfaceVariant  = DarkColors.ink600,
-    outline           = DarkColors.borderDefault,
-    outlineVariant    = DarkColors.borderSubtle,
-    error             = Color(0xFF6A3DFF),
-    onError           = Color(0xFFFFFFFF),
-)
+/** The app's text sizes. A name says where the style belongs, so two screens cannot drift apart. */
+object Type {
+    val screen = heading(22, 26)
+    val page = heading(20, 24)
+    val section = heading(15, 18)
 
-// ── Typography ────────────────────────────────────────────────────────────────
+    val row = sans(14, 18)
+    val rowStrong = sans(14, 18, FontWeight.SemiBold)
+    val button = sans(13, 16, FontWeight.SemiBold)
+    val body = sans(13, 17)
+    val caption = sans(12, 15)
+    val small = sans(11, 14)
 
-private val EthanTypography = Typography(
-    // Piazzolla handles titles; Material3 maps: displayLarge → 46sp, headlineLarge → 32sp
-    displayLarge  = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-0.018).sp),
-    displayMedium = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = 35.sp, lineHeight = 38.sp, letterSpacing = (-0.015).sp),
-    displaySmall  = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.Normal,   fontSize = 25.sp, lineHeight = 29.sp, letterSpacing = (-0.012).sp),
-    headlineLarge = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.009).sp),
-    headlineMedium = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp),
-    headlineSmall  = TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    // Instrument Sans handles dense UI rows and labels
-    titleLarge  = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),
-    titleMedium = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    titleSmall  = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    bodyLarge   = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
-    bodyMedium  = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp),
-    bodySmall   = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge  = TextStyle(fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.04.sp),
-    labelMedium = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.04.sp),
-    labelSmall  = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Normal, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.075.sp),
-)
+    fun sans(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontFamily = InstrumentSans, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
-/** Resolve the effective dark/light choice for a [ThemeMode] against the system setting. */
+    fun heading(size: Int, line: Int) =
+        TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp)
+}
+
+/** The effective light or dark choice for a [ThemeMode] against the system setting. */
 @Composable
 fun ThemeMode.isDark(): Boolean = when (this) {
     ThemeMode.AUTO -> isSystemInDarkTheme()
@@ -205,9 +229,32 @@ fun ThemeMode.isDark(): Boolean = when (this) {
 
 @Composable
 fun AppTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val ethan = if (darkTheme) DarkColors else LightColors
-    val m3Colors = if (darkTheme) ethanToM3Dark() else ethanToM3Light()
-    CompositionLocalProvider(LocalEthanColors provides ethan) {
-        MaterialTheme(colorScheme = m3Colors, typography = EthanTypography, content = content)
+    val ink = if (darkTheme) DarkInk else LightInk
+    val material = remember(ink) { ink.asMaterial() }
+    val context = LocalContext.current
+    val cjk = remember { FontFamily(CjkTypeface.get(context)) }
+    val typography = remember {
+        Typography(
+            headlineSmall = Type.page,
+            titleLarge = Type.page,
+            titleMedium = Type.rowStrong,
+            titleSmall = Type.button,
+            bodyLarge = Type.row,
+            bodyMedium = Type.body,
+            bodySmall = Type.caption,
+            labelLarge = Type.button,
+            labelMedium = Type.caption,
+            labelSmall = Type.small,
+        )
+    }
+    MaterialTheme(colorScheme = material, typography = typography) {
+        CompositionLocalProvider(
+            LocalInk provides ink,
+            LocalCjk provides cjk,
+            LocalContentColor provides ink.ink,
+            LocalTextStyle provides Type.row,
+            LocalTextSelectionColors provides TextSelectionColors(ink.accent, ink.accent.copy(alpha = 0.35f)),
+            content = content,
+        )
     }
 }

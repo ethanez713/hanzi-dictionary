@@ -79,6 +79,9 @@ class StudyRepositoryTest {
         assertEquals(listOf(hao), study.itemsInList(a))
         assertEquals(1, study.statsByList(now)[a]!!.archived)
         assertEquals(0, study.statsByList(now)[a]!!.learning)
+        val everything = study.statsOfEverything(now)
+        assertEquals(2, everything.total, "a word in two lists counts once")
+        assertEquals(1, everything.archived)
     }
 
     @Test

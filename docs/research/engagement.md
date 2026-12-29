@@ -40,7 +40,8 @@ claims (Duolingo) are self-reported and not independently replicated.
   rested; a bandit over templates gave +0.5% daily users and +2% new-user retention.
 - **Decision:** the at-risk reminder fires only in the last 3 hours of the reminder window, only
   when the streak is at least 1 and nothing has been reviewed today, at most once a day, on the
-  existing silent channel. Title wording rotates by day index.
+  existing silent channel. The title is the figure itself (cards waiting, days of streak), which
+  changes from day to day without rotated wording.
 
 ## Heatmap
 

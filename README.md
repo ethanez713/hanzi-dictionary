@@ -29,13 +29,13 @@ the pipeline in this repo builds out of open datasets.
 ## What it does
 
 - **Explains characters, not just translates them.** Each entry breaks into components
-  with their roles, and links to the phonetic series: the other characters that share
+  with their roles, the meaning part drawn in red, and links to the phonetic series: the other characters that share
   its sound part.
 - **Words and sentences.** Definitions, example sentences with their corpus credited, and
   a tap through to any character inside a word.
 - **Flashcards that schedule themselves.** FSRS-6 decides when each card is due. Two
-  grades, swipe-only, with a home-screen widget and an optional reminder that are graded
-  in place.
+  grades, by swipe or button, with a home-screen widget and an optional reminder that are
+  graded in place.
 - **Photo capture.** On-device text recognition reads new photos and queues the
   characters it finds, most common first.
 - **Lessons with any AI chat.** Copy a list out with instructions the chat can follow; it

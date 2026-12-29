@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.annotation.DrawableRes
+import com.hanzidictionary.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +49,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hanzidictionary.core.commitDistance
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -64,17 +65,24 @@ import kotlinx.coroutines.launch
  * archive it), **left = negative** (didn't know it, take it off the list).
  */
 
-/** The two ends of a swipe. Colours are tuned to read on both M3 surfaces. */
-data class SwipeAction(val label: String, val icon: String, val color: Color)
+/** What one end of a swipe does, and whether that affirms, denies or merely moves on. */
+data class SwipeAction(val label: String, @DrawableRes val icon: Int, val tone: Tone) {
+    enum class Tone { GOOD, BAD, PLAIN }
 
-val AddAction = SwipeAction("Add to list", "＋", Color(0xFF2E7D32))
-val KnewAction = SwipeAction("Knew it", "✓", Color(0xFF2E7D32))
-val ArchiveAction = SwipeAction("I know this", "✓", Color(0xFF2E7D32))
-val MissedAction = SwipeAction("Didn't know", "✗", Color(0xFFC62828))
-val RemoveAction = SwipeAction("Remove", "✕", Color(0xFFC62828))
-// Skip is neither affirm nor negative — it just moves on, so it reads grey, off the
-// red/green axis, and rides the vertical direction the left/right grammar leaves free.
-val SkipAction = SwipeAction("Skip", "↑", Color(0xFF9E9E9E))
+    val color: Color
+        @Composable @ReadOnlyComposable get() = when (tone) {
+            Tone.GOOD -> Ink.colors.ok
+            Tone.BAD -> Ink.colors.meaning
+            Tone.PLAIN -> Ink.colors.muted
+        }
+}
+
+val AddAction = SwipeAction("Add to list", R.drawable.ic_plus, SwipeAction.Tone.GOOD)
+val KnewAction = SwipeAction("Knew it", R.drawable.ic_check, SwipeAction.Tone.GOOD)
+val ArchiveAction = SwipeAction("I know it", R.drawable.ic_archive, SwipeAction.Tone.GOOD)
+val MissedAction = SwipeAction("Didn't know", R.drawable.ic_x, SwipeAction.Tone.BAD)
+val RemoveAction = SwipeAction("Remove", R.drawable.ic_x, SwipeAction.Tone.BAD)
+val SkipAction = SwipeAction("Skip", R.drawable.ic_arrow_up, SwipeAction.Tone.PLAIN)
 
 // The commit-distance rule itself lives in :core (com.hanzidictionary.core.commitDistance)
 // so it can be unit-tested; see its KDoc for why a flat threshold was unreachable.
@@ -132,7 +140,7 @@ private fun PressableContent(
             // The tile is an opaque card, so a ripple painted behind the content never shows.
             Box(
                 Modifier.matchParentSize()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(PanelShape)
                     .indication(interaction, ripple),
             )
         }
@@ -197,23 +205,21 @@ fun SwipeRow(
             val progress = (abs(offset.value) / goal).coerceIn(0f, 1f)
             Row(
                 Modifier.matchParentSize()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(PanelShape)
                     .background(revealed.color.copy(alpha = 0.12f + 0.18f * progress))
                     .padding(horizontal = 16.dp),
                 horizontalArrangement =
                     if (offset.value > 0) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "${revealed.icon}  ${revealed.label}",
-                    color = revealed.color,
-                    fontSize = 13.sp,
-                )
+                LineIcon(revealed.icon, null, 17.dp, revealed.color)
+                Text(revealed.label, Modifier.padding(horizontal = 8.dp), style = Type.button, color = revealed.color)
             }
         }
         Box(
             Modifier
                 .graphicsLayer { translationX = offset.value }
+                .background(if (offset.value != 0f) Ink.colors.sheet else Color.Transparent)
                 .then(
                     if (onSwipeRight != null || onSwipeLeft != null) {
                         // Keyed on Unit, never on the callbacks: callers pass fresh lambdas every
@@ -283,6 +289,7 @@ fun SwipeCard(
     onSwipeLeft: () -> Unit,
     upAction: SwipeAction? = null,
     onSwipeUp: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -349,7 +356,7 @@ fun SwipeCard(
     }
 
     Box(
-        Modifier.fillMaxWidth().nestedScroll(skipPastScroll).semantics {
+        modifier.fillMaxWidth().nestedScroll(skipPastScroll).semantics {
             customActions = buildList {
                 add(CustomAccessibilityAction(rightAction.label) { right(); true })
                 add(CustomAccessibilityAction(leftAction.label) { left(); true })
@@ -372,20 +379,16 @@ fun SwipeCard(
         if (hint != null && (o.x != 0f || o.y != 0f)) {
             Box(
                 Modifier.matchParentSize()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(PanelShape)
                     .background(hint.color.copy(alpha = 0.10f * progress)),
                 contentAlignment = when {
-                    vertical -> Alignment.TopCenter
-                    o.x > 0 -> Alignment.CenterEnd
-                    else -> Alignment.CenterStart
+                    // Where the card has just been, not under where it is going.
+                    vertical -> Alignment.BottomCenter
+                    o.x > 0 -> Alignment.CenterStart
+                    else -> Alignment.CenterEnd
                 },
             ) {
-                Text(
-                    hint.icon,
-                    color = hint.color.copy(alpha = progress),
-                    fontSize = 44.sp,
-                    modifier = Modifier.padding(24.dp),
-                )
+                Box(Modifier.padding(20.dp)) { LineIcon(hint.icon, null, 44.dp, hint.color.copy(alpha = progress)) }
             }
         }
         Box(
@@ -557,13 +560,13 @@ fun SwipeTile(
                 val progress = (travelled / threshold).coerceIn(0f, 1f)
                 Box(
                     Modifier.matchParentSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(PanelShape)
                         .background(hint.color.copy(alpha = 0.12f + 0.55f * progress)),
                     contentAlignment = Alignment.Center,
                 ) {
                     // The icon appearing *is* the "you've gone far enough" signal, so it
                     // shows only once armed rather than fading in the whole way.
-                    if (armed) Text(hint.icon, color = Color.White, fontSize = 26.sp)
+                    if (armed) LineIcon(hint.icon, null, 26.dp)
                 }
             }
         }

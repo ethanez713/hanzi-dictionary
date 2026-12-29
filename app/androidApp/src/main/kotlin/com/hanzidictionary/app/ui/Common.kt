@@ -1,37 +1,37 @@
 package com.hanzidictionary.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import android.Manifest
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.hanzidictionary.app.R
+import com.hanzidictionary.app.audio.MandarinTts
+import com.hanzidictionary.core.SentenceExample
+import com.hanzidictionary.core.isMeaningBearing
+import com.hanzidictionary.core.isSoundBearing
 import com.hanzidictionary.core.radicalNameOf
 
 /** The runtime permission the photo-library features need on this OS version (shared by
@@ -40,153 +40,182 @@ val photoPermission: String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_IMAGES
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
-/** Standard top-bar back affordance (replaces the old "←" text buttons; also gives
- * TalkBack a real label, spec §15 a11y). */
-@Composable
-fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-    }
-}
-
-@Composable
-fun SectionTitle(text: String) {
-    Text(text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-}
-
-/**
- * The app's snackbar host. Two Material defaults are wrong for what this app uses snackbars
- * for, and both were visible bugs:
- *
- *  - the default container is `inverseSurface` — in a dark theme a near-white slab that
- *    reads as another app's UI dropped onto this one. A raised surface from the *current*
- *    scheme belongs to the page it covers;
- *  - `showSnackbar` with an action label defaults to [SnackbarDuration.Indefinite], so an
- *    Undo bar never left on its own. On the photo feed it then sat over the tiles still
- *    being triaged. [snack] below is the only way these are raised, so it can't come back.
- */
-@Composable
-fun AppSnackbarHost(state: SnackbarHostState) {
-    SnackbarHost(state) { data ->
-        Snackbar(
-            snackbarData = data,
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            actionColor = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-/**
- * Show [message], optionally offering [action]; returns true when the action was tapped.
- *
- * Always short: every one of these bars reports something that already happened, and the
- * action is only ever the undo for it. Undo has a deadline in any case — a few seconds after
- * a swipe you have moved on, and the bar is just occluding the next thing you're triaging.
- */
-suspend fun SnackbarHostState.snack(message: String, action: String? = null): Boolean {
-    // The newest message replaces the one showing rather than queueing behind it: a run of
-    // swipes otherwise left the bar naming a card several swipes back, and the Undo for the
-    // card just swiped seconds away.
-    currentSnackbarData?.dismiss()
-    return showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short) ==
-        SnackbarResult.ActionPerformed
-}
-
-/**
- * The dense "what is this character/word" row used by search results, the photo list and
- * list screens: the glyph, then its sound and meaning. One definition of the row keeps
- * those three surfaces identical, which matters because the same item shows up on all of
- * them.
- *
- * [trailing] is where a screen adds its own state (a ✓ for archived, a due badge).
- *
- * [ownClick] is false when a parent handles the press. A clickable child consumes it,
- * so a [SwipeRow] long-press wrapped around this row would never fire.
- */
+/** A character and its reading and sense on one line: search results, the photo list, a lesson. */
 @Composable
 fun ItemRow(
     text: String,
     pinyin: String?,
     gloss: String?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     secondaryText: String? = null,
-    glossLines: Int = 2,
     dimmed: Boolean = false,
-    ownClick: Boolean = true,
+    minHeight: Dp = 46.dp,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    val alpha = if (dimmed) 0.45f else 1f
+    val single = isSingleHan(text)
     Row(
-        Modifier.fillMaxWidth()
-            .then(if (ownClick) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 6.dp),
+        modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = minHeight).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(text, fontSize = 27.sp, color = LocalContentColor.current.copy(alpha = alpha))
-        secondaryText?.let {
-            Text(
-                it,
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            pinyin?.let {
-                Text(it, fontSize = 15.sp, color = LocalContentColor.current.copy(alpha = alpha))
+        Row(
+            Modifier.weight(1f).alpha(if (dimmed) 0.55f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.widthIn(min = if (single) 32.dp else 62.dp, max = 150.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Hanzi(text, if (single) 28 else 18, Modifier.weight(1f, fill = false))
+                secondaryText?.let { Hanzi(it, if (single) 17 else 14, color = Ink.colors.muted) }
             }
-            gloss?.let {
-                Text(
-                    it,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    maxLines = glossLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            pinyin?.let { Pinyin(it, if (single) 16 else 15, Modifier.widthIn(min = if (single) 44.dp else 78.dp, max = 130.dp)) }
+            Text(gloss.orEmpty(), Modifier.weight(1f), style = if (single) Type.row else Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
     }
 }
 
-/** A row that grows a leading checkbox in edit mode; outside it the row is untouched, so
- * browsing keeps its full width. Tapping the checkbox or the row toggles the same selection. */
+/** One word in a band: the word, its reading, its first sense. */
 @Composable
-fun SelectableRow(
-    editing: Boolean,
-    checked: Boolean,
-    onToggle: () -> Unit,
-    row: @Composable () -> Unit,
+fun WordRow(
+    text: String,
+    pinyin: String?,
+    gloss: String?,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 34.dp,
+    inset: Dp = 12.dp,
+    onClick: (() -> Unit)? = null,
+    otherForm: String? = null,
+    trailing: @Composable (() -> Unit)? = null,
 ) {
-    if (!editing) {
-        row()
-        return
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
-        Box(Modifier.weight(1f)) { row() }
+    Row(
+        modifier.fillMaxWidth().topRule()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = minHeight).padding(start = inset, end = if (trailing == null) inset else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Hanzi(text, 18, Modifier.widthIn(min = 62.dp, max = 160.dp))
+        otherForm?.let { Hanzi(it, 14, color = Ink.colors.muted) }
+        pinyin?.let { Pinyin(it, 15, Modifier.widthIn(min = 78.dp, max = 140.dp)) }
+        Text(gloss.orEmpty(), Modifier.weight(1f), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing?.invoke()
     }
 }
+
+/** An example sentence with [marked]'s characters picked out in red. */
+@Composable
+fun SentenceRow(sentence: SentenceExample, marked: String, tts: MandarinTts, inset: Dp = 12.dp) {
+    Row(Modifier.fillMaxWidth().topRule().padding(start = inset), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(withCjk(sentence.zh, marked), style = cjkStyle(LocalCjk.current, 16))
+            sentence.en?.let { Text(it, style = Type.caption, color = Ink.colors.muted) }
+        }
+        if (tts.available) {
+            IconAction(R.drawable.ic_volume_2, "Hear the sentence", { tts.speak(sentence.zh) }, tint = Ink.colors.muted, iconSize = 15.dp)
+        }
+    }
+}
+
+/** One part of a character, flattened for display: the shape, its role, and what it contributes. */
+data class CharacterPart(val char: String, val function: String, val label: ComponentLabel?, val gloss: String?)
+
+/** The parts side by side; four go two by two, since a quarter of a phone's width holds no gloss. */
+@Composable
+fun PartTiles(
+    parts: List<CharacterPart>,
+    modifier: Modifier = Modifier,
+    columns: Int = if (parts.size == 4) 2 else 3,
+    onOpen: ((Int) -> Unit)? = null,
+) {
+    val rows = parts.withIndex().chunked(columns)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in rows) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((index, part) in row) {
+                    PartTile(part, Modifier.weight(1f).fillMaxHeight(), onOpen?.let { open -> { open(index) } })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartTile(part: CharacterPart, modifier: Modifier, onOpen: (() -> Unit)?) {
+    val colors = Ink.colors
+    val sound = isSoundBearing(part.function)
+    val meaning = !sound && isMeaningBearing(part.function)
+    val tint = if (meaning) colors.meaning else colors.ink
+    Row(
+        modifier.clip(ControlShape)
+            .background(if (meaning) colors.meaningSoft else if (sound) colors.soundSoft else colors.panel)
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .heightIn(min = 58.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BrushGlyph(part.char, 36.dp, color = tint)
+        Column(Modifier.weight(1f)) {
+            part.label?.let {
+                if (it.isReading) {
+                    Text(it.text, style = Type.heading(16, 18), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text(withCjk(it.text), style = Type.caption, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            part.gloss?.let { Text(it, style = Type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            functionLabel(part.function).takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A character's or word's answer: reading, the other script's form, the sense. */
+@Composable
+fun AnswerHead(
+    text: String,
+    pinyin: String?,
+    gloss: String?,
+    tts: MandarinTts?,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+    extra: @Composable () -> Unit = {},
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            pinyin?.let { Pinyin(it, if (it.length > 14) 20 else 30, Modifier.weight(1f, fill = false), maxLines = 2) }
+            tts?.let { SpeakButton(it, text) }
+        }
+        extra()
+        gloss?.let { Text(it, style = Type.sans(if (it.length > 60) 14 else 17, if (it.length > 60) 18 else 22, FontWeight.SemiBold)) }
+        note?.let { Text(it, style = Type.caption, color = Ink.colors.muted) }
+    }
+}
+
+/** Filed or not, for a row that can add its item to the active list. */
+@Composable
+fun AddMark(added: Boolean, text: String, onAdd: () -> Unit) {
+    if (added) {
+        Box(Modifier.padding(horizontal = 12.dp)) { LineIcon(R.drawable.ic_check, "Saved", 16.dp, Ink.colors.faint) }
+    } else {
+        IconAction(R.drawable.ic_plus, "Add $text", onAdd, tint = Ink.colors.accent, iconSize = 17.dp)
+    }
+}
+
+@Composable
+fun Dot(color: Color, modifier: Modifier = Modifier) =
+    Box(modifier.padding(1.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color).padding(3.dp))
 
 /** First sense only — a component chip or card wants a hint ("words, speech"), not the
  * full semicolon-separated Unihan gloss. */
 fun shortGloss(definition: String): String = definition.split(";").first().trim()
-
-/** Component function color-coding used across breakdown strips and component pages
- * (spec §9): semantic red-ish, phonetic blue-ish, both purple, else muted. Tuned to
- * stay legible on both light and dark Material 3 surfaces. */
-@Composable
-fun functionColor(function: String): Color = when (function) {
-    "semantic" -> Color(0xFFC62828)
-    "phonetic" -> Color(0xFF1565C0)
-    "both" -> Color(0xFF6A1B9A)
-    "empty" -> MaterialTheme.colorScheme.outline
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
-}
-
-
-/** True when this component is the one lending its character the meaning. */
 
 /**
  * What goes on a component's sound line: either a reading or a radical's name, never both.
@@ -216,36 +245,16 @@ fun functionLabel(function: String): String = when (function) {
 }
 
 /**
- * "traditional 輕" — the item's form in the other script, on the revealed card and the
- * detail pages. [traditional] says which way it points (a traditional character shows its
- * simplified form). A form with an [onOpen] is tappable, so a character page can step to
- * its counterpart's page.
+ * "traditional 輕": the item's form in the other script. [traditional] says which way it points (a
+ * traditional character shows its simplified form). With [onOpen] a form steps to its own page.
  */
 @Composable
-fun ScriptFormsLine(
-    traditional: Boolean,
-    forms: List<String>,
-    onOpen: ((Int) -> Unit)? = null,
-    charSize: androidx.compose.ui.unit.TextUnit = 20.sp,
-) {
+fun ScriptFormsLine(traditional: Boolean, forms: List<String>, onOpen: ((Int) -> Unit)? = null) {
     if (forms.isEmpty()) return
-    val eth = EthanTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            if (traditional) "traditional" else "simplified",
-            fontFamily = PlexMono, fontSize = 10.5.sp, color = eth.textFaint,
-        )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (traditional) "traditional" else "simplified", style = Type.caption, color = Ink.colors.muted)
         forms.forEachIndexed { i, form ->
-            Text(
-                form,
-                fontFamily = NotoCjk,
-                fontSize = charSize,
-                color = eth.textBody,
-                modifier = if (onOpen != null) Modifier.clickable { onOpen(i) } else Modifier,
-            )
+            Hanzi(form, 20, if (onOpen != null) Modifier.clickable { onOpen(i) } else Modifier)
         }
     }
 }
@@ -287,14 +296,9 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
 }
 
 /** Shown while the first launch copies the content pack into place. */
-@androidx.compose.runtime.Composable
+@Composable
 fun PackInstalling() {
-    val eth = EthanTheme.colors
-    androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().background(eth.paper1),
-        contentAlignment = androidx.compose.ui.Alignment.Center,
-    ) {
-        androidx.compose.material3.Text("Setting up the dictionary…", color = eth.textFaint, fontFamily = InstrumentSans)
+    Box(Modifier.fillMaxSize().background(Ink.colors.paper), contentAlignment = Alignment.Center) {
+        Text("Setting up the dictionary", style = Type.section)
     }
 }
-

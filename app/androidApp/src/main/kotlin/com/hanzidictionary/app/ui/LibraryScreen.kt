@@ -1,39 +1,28 @@
 package com.hanzidictionary.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,17 +33,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hanzidictionary.app.HanziApp
+import com.hanzidictionary.app.R
 import com.hanzidictionary.app.widget.PracticeWidgetUpdater
 import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.FinalCheckStatus
-import com.hanzidictionary.core.HanziRepository
-import com.hanzidictionary.core.LookupEntry
 import com.hanzidictionary.core.ListStats
 import com.hanzidictionary.core.StreakState
 import com.hanzidictionary.core.StudyList
@@ -67,32 +65,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class LibraryState(
-    val lists: List<StudyList> = emptyList(),
-    val stats: Map<Long, ListStats> = emptyMap(),
-    val activeId: Long? = null,
-    val encounteredCount: Int = 0,
-    val archivedCount: Int = 0,
-    val reviewsToday: Long = 0,
-    val finalCheck: FinalCheckStatus? = null,
-    val activity: Map<Long, Int> = emptyMap(),
-    val streak: StreakState = StreakState(0, 0, studiedToday = false, frozenDays = emptySet()),
-    /** Null until the first load, so the heatmap does not draw epoch day 0. */
-    val today: Long? = null,
+    val lists: List<StudyList>,
+    val stats: Map<Long, ListStats>,
+    val everything: ListStats,
+    val activeId: Long?,
+    val encounteredCount: Int,
+    val known: Set<String>,
+    val reviewsToday: Long,
+    val finalCheck: FinalCheckStatus,
+    val activity: Map<Long, Int>,
+    val streak: StreakState,
+    val today: Long,
 )
 
-/**
- * Library tab: all study lists, drill pools, archive, and session progress in one surface.
- * Lists can be created, renamed, deleted, and set active (where swipe-right files things).
- * Tapping a list or pool navigates to Practice via [onPractice].
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** Library tab: every deck there is to study, what is archived, and how the studying is going. */
 @Composable
 fun LibraryScreen(
-    repository: HanziRepository,
     userRepository: UserRepository,
     hskLevels: Map<Int, List<String>>,
     onPractice: (DeckSource) -> Unit,
-    onLookup: (LookupEntry) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenFinalCheck: () -> Unit,
@@ -104,373 +95,269 @@ fun LibraryScreen(
     val app = context.applicationContext as HanziApp
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val eth = EthanTheme.colors
 
     var refresh by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf(LibraryState()) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf<LibraryState?>(null) }
     var showNewList by remember { mutableStateOf(false) }
-    var newListName by remember { mutableStateOf("") }
-    // The row menu's Delete sits right under "Set as active": confirm, as the list's own
-    // screen already does, rather than deleting on one mis-aimed tap.
-    var confirmDelete by remember { mutableStateOf<Pair<Long, String>?>(null) }
-
-    confirmDelete?.let { (id, name) ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete “$name”?") },
-            text = {
-                Text(
-                    "The list goes away. Nothing you've archived as known is lost, and the " +
-                        "characters themselves stay in the dictionary.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) { app.studyRepository.deleteList(id) }
-                        refresh++
-                        PracticeWidgetUpdater.refresh(context)
-                        snackbar.snack("Deleted \"$name\"")
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
-        )
-    }
+    var confirmDelete by remember { mutableStateOf<StudyList?>(null) }
 
     LaunchedEffect(refresh, reloadToken) {
-        state = withContext(Dispatchers.IO) {
+        loaded = withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val tz = TimeZone.getDefault()
-            val lists = app.studyRepository.lists()
-            val stats = app.studyRepository.statsByList()
-            val activeId = app.studyRepository.activeListId()
-            val encCount = userRepository.practiceQueue().size
-            val archived = userRepository.knownIds().size
-            val reviews = app.studyRepository.reviewsToday(now)
-            val finalCheck = app.studyRepository.finalCheckStatus()
-            val activity = app.studyRepository.activity(now, HEATMAP_LOOKBACK_DAYS, tz)
-            val streak = app.studyRepository.streakState(now, tz)
+            val study = app.studyRepository
             LibraryState(
-                lists, stats, activeId, encCount, archived, reviews, finalCheck,
-                activity, streak, localDay(now, tz),
+                lists = study.lists(),
+                stats = study.statsByList(now),
+                everything = study.statsOfEverything(now),
+                activeId = study.activeListId(),
+                encounteredCount = userRepository.practiceQueue().size,
+                known = userRepository.knownIds(),
+                reviewsToday = study.reviewsToday(now),
+                finalCheck = study.finalCheckStatus(),
+                activity = study.activity(now, HEATMAP_LOOKBACK_DAYS, tz),
+                streak = study.streakState(now, tz),
+                today = localDay(now, tz),
             )
         }
-        loaded = true
     }
 
+    fun change(write: () -> Unit) = scope.launch {
+        withContext(Dispatchers.IO) { write() }
+        refresh++
+        PracticeWidgetUpdater.refresh(context)
+    }
+
+    confirmDelete?.let { list ->
+        DeleteListDialog(list.name, onDismiss = { confirmDelete = null }) {
+            confirmDelete = null
+            scope.launch {
+                change { app.studyRepository.deleteList(list.id) }.join()
+                snackbar.snack("“${list.name}” deleted")
+            }
+        }
+    }
     if (showNewList) {
-        AlertDialog(
-            onDismissRequest = { showNewList = false; newListName = "" },
-            title = { Text("New list") },
-            text = {
-                OutlinedTextField(
-                    value = newListName,
-                    onValueChange = { newListName = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val name = newListName.trim()
-                        if (name.isNotEmpty()) {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    val id = app.studyRepository.createList(name)
-                                    if (state.activeId == null) app.studyRepository.setActiveListId(id)
-                                }
-                                refresh++
-                                PracticeWidgetUpdater.refresh(context)
-                            }
-                        }
-                        showNewList = false
-                        newListName = ""
-                    },
-                ) { Text("Create") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewList = false; newListName = "" }) { Text("Cancel") }
-            },
-        )
+        ListNameDialog("New list", "Create", onDismiss = { showNewList = false }) { name ->
+            showNewList = false
+            change {
+                val id = app.studyRepository.createList(name)
+                if (app.studyRepository.activeListId() == null) app.studyRepository.setActiveListId(id)
+            }
+        }
     }
 
-    Scaffold(
-        containerColor = eth.paper1,
-        snackbarHost = { AppSnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = eth.paper1,
-                    titleContentColor = eth.ink900,
-                ),
-                title = {
-                    Text(
-                        "Library",
-                        fontFamily = Piazzolla,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 20.sp,
-                        color = eth.ink900,
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { showNewList = true }) {
-                        Icon(Icons.Filled.Add, contentDescription = "New list", tint = eth.textFaint)
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = eth.textFaint)
-                    }
-                },
-            )
+    InkScreen(
+        snackbar = snackbar,
+        insetBottom = false,
+        header = {
+            ScreenHeader("Library") {
+                IconAction(R.drawable.ic_plus, "New list", { showNewList = true })
+                IconAction(R.drawable.ic_settings, "Settings", onOpenSettings)
+            }
         },
-    ) { padding ->
+    ) {
+        val state = loaded
+        if (state == null) {
+            Loading()
+            return@InkScreen
+        }
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // ── LISTS ────────────────────────────────────────────────────────────────
-            LibrarySectionHeader("Lists")
-
-            if (state.lists.isEmpty()) {
-                Text(
-                    if (loaded) "No lists yet. Tap ＋ to create one." else "Loading…",
-                    color = eth.textFaint,
-                    fontFamily = InstrumentSans,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            } else {
+            Stats(
+                "${state.reviewsToday}" to "today",
+                "${state.known.size}" to "known",
+                "${state.everything.learning}" to "learning",
+                "${state.streak.current} d" to "streak",
+                "${state.streak.longest} d" to "best",
+            )
+            Panel {
+                ColumnTitles()
                 for (list in state.lists) {
-                    val stats = state.stats[list.id]
-                    val isActive = list.id == state.activeId
-                    ListRow(
-                        list = list,
-                        stats = stats,
-                        isActive = isActive,
-                        onPractice = { onPractice(DeckSource.UserList(list.id, list.name)) },
-                        onEdit = { onEditList(list.id) },
-                        onSetActive = {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    app.studyRepository.setActiveListId(if (isActive) null else list.id)
-                                }
-                                refresh++
-                                PracticeWidgetUpdater.refresh(context)
-                            }
-                        },
-                        onDelete = { confirmDelete = list.id to list.name },
-                    )
-                    HorizontalDivider(color = eth.inkRule)
+                    val active = list.id == state.activeId
+                    DeckRow(
+                        list.name, state.stats[list.id] ?: ListStats(0, 0, 0, 0), active,
+                        onClick = { onEditList(list.id) },
+                        onStudy = { onPractice(DeckSource.UserList(list.id, list.name)) },
+                    ) { close ->
+                        InkMenuItem("Edit list", { close(); onEditList(list.id) }, R.drawable.ic_pencil)
+                        InkMenuItem(
+                            if (active) "Stop using as the active list" else "Make this the active list",
+                            { close(); change { app.studyRepository.setActiveListId(if (active) null else list.id) } },
+                            R.drawable.ic_badge_check,
+                        )
+                        InkMenuItem("Delete list", { close(); confirmDelete = list }, R.drawable.ic_trash_2)
+                    }
+                }
+                DeckRow("Everything", state.everything, active = false, onClick = { onPractice(DeckSource.Everything) }, onStudy = { onPractice(DeckSource.Everything) })
+                Row(
+                    Modifier.fillMaxWidth().topRule().clickable(role = Role.Button, onClick = onAddFromLesson).heightIn(min = 42.dp).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LineIcon(R.drawable.ic_clipboard_check, null, 16.dp, Ink.colors.accent)
+                    Text("Add words from a lesson", style = Type.rowStrong, color = Ink.colors.accent)
                 }
             }
-
-            PoolRow(
-                label = "Add words from a lesson",
-                sublabel = "Paste what an AI chat taught you",
-                onClick = onAddFromLesson,
-            )
-            HorizontalDivider(color = eth.inkRule)
-
-            // Everything pooled
-            PoolRow(
-                label = "Everything",
-                sublabel = "All lists combined",
-                onClick = { onPractice(DeckSource.Everything) },
-            )
-            HorizontalDivider(color = eth.inkRule)
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── DRILLS & POOLS ───────────────────────────────────────────────────────
-            LibrarySectionHeader("Drills & Pools")
-
-            // Encountered (photo finds / lookups not yet in a list)
-            if (state.encounteredCount > 0) {
-                PoolRow(
-                    label = "Encountered",
-                    sublabel = "${state.encounteredCount} characters from lookups and photos",
-                    onClick = { onPractice(DeckSource.Encountered) },
-                )
-                HorizontalDivider(color = eth.inkRule)
-            }
-
-            // HSK bands
-            val hskBands = listOf(1 to "HSK 1", 2 to "HSK 2", 3 to "HSK 3",
-                4 to "HSK 4", 5 to "HSK 5", 6 to "HSK 6", 7 to "HSK 7-9")
-            for ((level, label) in hskBands) {
-                val count = hskLevels[level]?.size ?: 0
-                if (count > 0) {
-                    PoolRow(
-                        label = label,
-                        sublabel = "$count characters",
-                        onClick = { onPractice(DeckSource.Hsk(level)) },
-                    )
-                    HorizontalDivider(color = eth.inkRule)
+            Panel {
+                PanelTitle("Pools", "known")
+                if (state.encounteredCount > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().topRule().clickable { onPractice(DeckSource.Encountered) }.heightIn(min = 44.dp).padding(start = 12.dp, end = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Encountered", Modifier.weight(1f), style = Type.rowStrong)
+                        Text("${state.encounteredCount}", Modifier.padding(end = 6.dp), style = Type.row)
+                        StudyButton("Encountered") { onPractice(DeckSource.Encountered) }
+                    }
+                }
+                for (level in hskLevels.keys.sorted()) {
+                    val ids = hskLevels[level].orEmpty()
+                    if (ids.isNotEmpty()) HskRow(level, ids.count { it in state.known }, ids.size, Modifier.clickable(onClickLabel = "Study ${hskLabel(level)}") { onPractice(DeckSource.Hsk(level)) })
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── ARCHIVE ──────────────────────────────────────────────────────────────
-            LibrarySectionHeader("Archive")
-            PoolRow(
-                label = "Final check",
-                sublabel = state.finalCheck?.let(::finalCheckStatusLabel) ?: "…",
-                onClick = onOpenFinalCheck,
-            )
-            HorizontalDivider(color = eth.inkRule)
-            PoolRow(
-                label = "Archived characters",
-                sublabel = "${state.archivedCount} characters marked as known",
-                onClick = onOpenArchive,
-            )
-            HorizontalDivider(color = eth.inkRule)
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── PROGRESS ─────────────────────────────────────────────────────────────
-            LibrarySectionHeader("Progress")
-            // Five stats don't fit a phone-width row, so they wrap.
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                StatCell(value = state.reviewsToday.toString(), label = "reviews today")
-                StatCell(value = state.archivedCount.toString(), label = "archived")
-                StatCell(value = state.lists.sumOf { state.stats[it.id]?.total ?: 0 }.toString(), label = "in lists")
-                StatCell(value = state.streak.current.toString(), label = "current streak")
-                StatCell(value = state.streak.longest.toString(), label = "longest streak")
+            Panel {
+                val ready = state.finalCheck.eligible > 0
+                LeadRow("Final check", finalCheckStatusLabel(state.finalCheck), if (ready) Ink.colors.accent else Ink.colors.muted, ruled = false, onOpenFinalCheck)
+                LeadRow("Archive", "${state.known.size}", Ink.colors.muted, ruled = true, onOpenArchive)
             }
-            val today = state.today
-            if (today != null) {
-                ActivityHeatmap(
-                    activity = state.activity,
-                    streak = state.streak,
-                    today = today,
-                )
-            }
-
-            Spacer(Modifier.height(32.dp))
+            ActivityHeatmap(state.activity, state.streak, state.today)
         }
     }
 }
 
 @Composable
-private fun LibrarySectionHeader(title: String) {
-    val eth = EthanTheme.colors
-    Text(
-        title.uppercase(),
-        fontFamily = PlexMono,
-        fontSize = 10.sp,
-        letterSpacing = 0.1.sp,
-        color = eth.textFaint,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
+private fun Stats(vararg cells: Pair<String, String>) {
+    val line = Ink.colors.line
+    Panel {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 6.dp)) {
+            cells.forEachIndexed { i, (value, label) ->
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .drawBehind { if (i > 0) drawLine(line, Offset.Zero, Offset(0f, size.height), 1.dp.toPx()) }
+                        .semantics(mergeDescendants = true) {},
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(value, style = Type.sans(16, 20, FontWeight.Bold), maxLines = 1)
+                    Text(label, style = Type.caption, color = Ink.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun ListRow(
-    list: StudyList,
-    stats: ListStats?,
-    isActive: Boolean,
-    onPractice: () -> Unit,
-    onEdit: () -> Unit,
-    onSetActive: () -> Unit,
-    onDelete: () -> Unit,
+private fun PanelTitle(text: String, trailing: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = Type.section)
+        Text(trailing, style = Type.caption, color = Ink.colors.muted)
+    }
+}
+
+/** The number columns grow with the text, so a heading stays over its figures at any font size. */
+@Composable
+private fun column(width: Int): Dp = (width * LocalDensity.current.fontScale).dp
+
+private const val NEW_WIDTH = 34
+private const val DUE_WIDTH = 34
+private const val LEARNING_WIDTH = 58
+
+@Composable
+private fun ColumnTitles() {
+    Row(Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(start = 12.dp, end = 53.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Lists", Modifier.weight(1f), style = Type.section)
+        for ((title, width) in listOf("new" to NEW_WIDTH, "due" to DUE_WIDTH, "learning" to LEARNING_WIDTH)) {
+            Text(title, Modifier.width(column(width)), style = Type.caption, color = Ink.colors.muted, textAlign = TextAlign.End, maxLines = 1)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DeckRow(
+    name: String,
+    stats: ListStats,
+    active: Boolean,
+    onClick: () -> Unit,
+    onStudy: () -> Unit,
+    menu: (@Composable (close: () -> Unit) -> Unit)? = null,
 ) {
-    val eth = EthanTheme.colors
-    var showMenu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    list.name,
-                    fontFamily = InstrumentSans,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = eth.textBody,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (isActive) {
+    val colors = Ink.colors
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().topRule()
+                .combinedClickable(onLongClickLabel = "List options", onLongClick = if (menu != null) ({ menuOpen = true }) else null, onClick = onClick)
+                .heightIn(min = 44.dp).padding(start = 12.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(withCjk(name), Modifier.weight(1f, fill = false), style = Type.rowStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (active) {
                     Text(
                         "active",
-                        fontFamily = PlexMono,
-                        fontSize = 9.sp,
-                        color = eth.textAccent,
-                        letterSpacing = 0.1.sp,
+                        Modifier.clip(PanelShape).background(colors.accentSoft).padding(horizontal = 6.dp, vertical = 1.dp),
+                        style = Type.sans(11, 14, FontWeight.SemiBold), color = colors.accent, maxLines = 1,
                     )
                 }
             }
-            if (stats != null) {
-                Text(
-                    buildString {
-                        if (stats.newItems > 0) append("${stats.newItems} new  ")
-                        if (stats.due > 0) append("${stats.due} due  ")
-                        append("${stats.learning} learning")
-                    }.trim(),
-                    fontFamily = PlexMono,
-                    fontSize = 11.sp,
-                    color = eth.textFaint,
-                )
-            }
+            Count(stats.newItems, "new", NEW_WIDTH, Type.sans(14, 18, FontWeight.Bold), if (stats.newItems > 0) colors.accent else colors.muted)
+            Count(stats.due, "due", DUE_WIDTH, Type.sans(14, 18, FontWeight.Bold), colors.ink)
+            Count(stats.learning, "learning", LEARNING_WIDTH, Type.row, colors.muted)
+            Box(Modifier.width(6.dp))
+            StudyButton(name, onStudy)
         }
-        IconButton(onClick = onPractice) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Practice", tint = eth.textFaint)
-        }
-        Box {
-            IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = eth.textFaint)
-            }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Edit list") },
-                    onClick = { showMenu = false; onEdit() },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (isActive) "Unset as active" else "Set as active") },
-                    onClick = { showMenu = false; onSetActive() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete list") },
-                    onClick = { showMenu = false; onDelete() },
-                )
-            }
-        }
+        if (menu != null) InkMenu(menuOpen, { menuOpen = false }) { menu { menuOpen = false } }
     }
 }
 
 @Composable
-private fun PoolRow(label: String, sublabel: String, onClick: () -> Unit) {
-    val eth = EthanTheme.colors
+private fun Count(n: Int, unit: String, width: Int, style: TextStyle, color: Color) = Text(
+    "$n", Modifier.width(column(width)).semantics { contentDescription = "$n $unit" },
+    style = style, color = color, textAlign = TextAlign.End, maxLines = 1,
+)
+
+@Composable
+private fun StudyButton(deck: String, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(ControlShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp, 30.dp).clip(PanelShape).background(Ink.colors.control), contentAlignment = Alignment.Center) {
+            LineIcon(R.drawable.ic_play, "Study $deck", 14.dp)
+        }
+    }
+}
+
+/** How much of an HSK level is archived as known. */
+@Composable
+fun HskRow(level: Int, known: Int, total: Int, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+    val colors = Ink.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().topRule().then(modifier).heightIn(min = 40.dp).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, fontFamily = InstrumentSans, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = eth.textBody)
-            Text(sublabel, fontFamily = PlexMono, fontSize = 11.sp, color = eth.textFaint)
+        Text(hskLabel(level), Modifier.width(column(56)), style = Type.sans(13, 17, FontWeight.SemiBold), maxLines = 1)
+        Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(colors.control)) {
+            if (known > 0) Box(Modifier.fillMaxWidth(known.toFloat() / total).fillMaxHeight().background(colors.ok))
         }
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = eth.textFaint)
+        Row(Modifier.widthIn(min = column(72)).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.End) {
+            Text("$known", style = Type.sans(13, 17, FontWeight.Bold))
+            Text(" / $total", style = Type.body, color = colors.muted)
+        }
+        trailing()
     }
 }
 
 @Composable
-private fun StatCell(value: String, label: String) {
-    val eth = EthanTheme.colors
-    Column(horizontalAlignment = Alignment.Start) {
-        Text(value, fontFamily = PlexMono, fontSize = 20.sp, color = eth.textBody, fontWeight = FontWeight.Normal)
-        Text(label, fontFamily = InstrumentSans, fontSize = 11.sp, color = eth.textFaint)
+private fun LeadRow(title: String, value: String, tint: Color, ruled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (ruled) Modifier.topRule() else Modifier).clickable(onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = Type.rowStrong)
+        Text(value, Modifier.weight(1f), style = Type.button, color = tint, textAlign = TextAlign.End)
+        LineIcon(R.drawable.ic_chevron_right, null, 15.dp, Ink.colors.faint)
     }
 }

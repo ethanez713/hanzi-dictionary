@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Closing card, after the last grade. No gutters: nothing left to mark. Both lines are
-     ImageViews, as on notification_card.xml — RemoteViews TextViews can't use the bundled
-     faces, and this is the one notification that would otherwise fall back to them.
-     RemoteViews inflates a whitelist of view classes only: ImageView/LinearLayout here. -->
+<!-- Closing card, after the last grade: nothing left to mark. Drawn by CardArt, as on
+     notification_card.xml. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="2dp"
-    android:paddingBottom="4dp">
+    android:background="@drawable/notif_card"
+    android:padding="10dp">
 
     <ImageView
         android:id="@+id/nudge_done_title"

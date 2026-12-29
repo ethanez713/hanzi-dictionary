@@ -1,104 +1,103 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home-screen flashcard (spec §17). Launchers give widgets taps but never gestures, so
-     the app's swipe grammar becomes tap targets: one full-height gutter per verb, ✗ on the
-     left and ✓ on the right — exactly the two verbs the practice screen grades with. The card in the
-     middle flips to reveal the answer and, once revealed, opens the app on this exact card.
-     No list name is drawn: on a widget that real estate is worth more as card. -->
+<!-- Home-screen flashcard (spec §17). Launchers give widgets taps but never gestures, so the
+     app's swipes become two marks. The card at the left flips to its answer and, once revealed,
+     opens the app on this exact card. Its text and character are bitmaps from CardArt; the
+     character's meaning part is a second mask over the first, so each takes its own colour. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:orientation="horizontal">
-
-    <!-- LEFT gutter: you didn't know it. -->
-    <LinearLayout
-        android:id="@+id/zone_miss"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="@drawable/widget_zone_miss"
-        android:gravity="center"
-        android:orientation="vertical">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="Didn't know it"
-            android:text="✗"
-            android:textColor="@color/widget_icon_miss"
-            android:textSize="22sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="again"
-            android:textColor="@color/widget_icon_miss"
-            android:textSize="9sp" />
-    </LinearLayout>
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="10dp">
 
     <LinearLayout
         android:id="@+id/zone_card"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="3"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingStart="6dp"
-        android:paddingEnd="6dp">
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <!-- Shrinks to fit: a word of four or more characters was clipped at 38sp in a
-             three-cell widget, and graded unread. Autosize needs a bounded box, hence the
-             fixed height; it works in RemoteViews from API 26 (minSdk). -->
-        <TextView
-            android:id="@+id/widget_card"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:autoSizeMaxTextSize="38sp"
-            android:autoSizeMinTextSize="14sp"
-            android:autoSizeStepGranularity="2sp"
-            android:autoSizeTextType="uniform"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textColor="@color/widget_text"
-            android:textSize="38sp" />
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
 
-        <!-- The reveal line: "Tap to reveal" while the card is face-down, this card's own
-             pinyin + definition once it's been flipped. -->
-        <TextView
-            android:id="@+id/widget_echo"
-            android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/widget_glyph"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/widget_glyph_meaning"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:importantForAccessibility="no"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="2"
-            android:textColor="@color/widget_text_muted"
-            android:textSize="11sp" />
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_pinyin"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/widget_gloss"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- RIGHT gutter: you recalled it. -->
     <LinearLayout
-        android:id="@+id/zone_knew"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="@drawable/widget_zone_knew"
+        android:id="@+id/zone_miss"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginStart="0dp"
+        android:background="@drawable/notif_zone_miss"
+        android:contentDescription="Again, didn't know it"
         android:gravity="center"
         android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="Knew it"
-            android:text="✓"
-            android:textColor="@color/widget_icon_knew"
-            android:textSize="22sp" />
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_x"
+            android:tint="@color/nudge_meaning" />
+    </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="knew"
-            android:textColor="@color/widget_icon_knew"
-            android:textSize="9sp" />
+    <LinearLayout
+        android:id="@+id/zone_knew"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/notif_zone_knew"
+        android:contentDescription="Knew it"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_check"
+            android:tint="@color/nudge_ok" />
     </LinearLayout>
 </LinearLayout>

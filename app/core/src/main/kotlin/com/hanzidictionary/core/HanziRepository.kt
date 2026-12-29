@@ -857,6 +857,8 @@ class HanziRepository(
         db.hanziQueries.outlineForGlyph(glyphId).executeAsOneOrNull()
             ?.let { decodeStrokes(it.strokes, it.meaning_strokes) }
 
+    fun characterCount(): Long = db.hanziQueries.glyphCount().executeAsOne()
+
     fun sources(): List<SourceInfo> =
         db.hanziQueries.allSources().executeAsList()
             .map { SourceInfo(it.id, it.name, it.license, it.url, it.version) }

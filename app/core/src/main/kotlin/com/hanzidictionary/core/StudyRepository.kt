@@ -67,7 +67,8 @@ sealed class DeckSource {
     /** Looked up or found in a photo, never filed into a list (the old implicit deck). */
     data object Encountered : DeckSource()
     data class Hsk(val level: Int) : DeckSource()
-    data class Series(val componentId: String) : DeckSource()
+    /** One side of a component's family, or both when [side] is null. */
+    data class Series(val componentId: String, val side: ComponentRole? = null) : DeckSource()
 }
 
 /**
@@ -192,21 +193,26 @@ class StudyRepository(
 
     /** Per-list counts for every list in one pass (the lists screen renders them all). */
     fun statsByList(now: Long = System.currentTimeMillis()): Map<Long, ListStats> {
+        val count = listCounter(now)
+        return q.allListItems().executeAsList().groupBy({ it.list_id }, { it.item_id }).mapValues { (_, ids) -> count(ids) }
+    }
+
+    /** The same counts over all lists together, an item in several of them counted once. */
+    fun statsOfEverything(now: Long = System.currentTimeMillis()): ListStats =
+        listCounter(now)(allListItems().map { it.itemId })
+
+    private fun listCounter(now: Long): (Collection<String>) -> ListStats {
         val known = q.allKnownIds().executeAsList().toSet()
         val cards = q.allCardStates().executeAsList().associateBy { it.item_id }
-        return q.allListItems().executeAsList()
-            .groupBy { it.list_id }
-            .mapValues { (_, rows) ->
-                val live = rows.filter { it.item_id !in known }
-                ListStats(
-                    total = rows.size,
-                    archived = rows.size - live.size,
-                    due = live.count { row ->
-                        cards[row.item_id]?.let { it.due <= now } ?: false
-                    },
-                    newItems = live.count { it.item_id !in cards },
-                )
-            }
+        return { ids ->
+            val live = ids.filter { it !in known }
+            ListStats(
+                total = ids.size,
+                archived = ids.size - live.size,
+                due = live.count { id -> cards[id]?.let { it.due <= now } ?: false },
+                newItems = live.count { it !in cards },
+            )
+        }
     }
 
     // ---- the active list (swipe target, and what the home-screen widget follows) ----

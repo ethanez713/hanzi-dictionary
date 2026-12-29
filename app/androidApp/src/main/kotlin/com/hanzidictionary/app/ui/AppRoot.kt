@@ -1,16 +1,29 @@
 package com.hanzidictionary.app.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,10 +34,15 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hanzidictionary.app.HanziApp
+import com.hanzidictionary.app.R
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.core.CardPin
 import com.hanzidictionary.core.DeckSource
@@ -34,18 +52,12 @@ import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.UserRepository
 import com.hanzidictionary.core.decodeDeckSource
 import com.hanzidictionary.core.encoded
+import com.hanzidictionary.core.glyphIdOfChar
 import com.hanzidictionary.core.hanziRun
 import com.hanzidictionary.core.hasLessonLink
-import com.hanzidictionary.core.glyphIdOfChar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.List
-import androidx.compose.ui.platform.LocalContext
 
 private suspend fun activeDeckSource(app: HanziApp): DeckSource = withContext(Dispatchers.IO) {
     val activeId = app.studyRepository.activeListId() ?: return@withContext DeckSource.Everything
@@ -53,7 +65,11 @@ private suspend fun activeDeckSource(app: HanziApp): DeckSource = withContext(Di
     DeckSource.UserList(activeId, name.orEmpty())
 }
 
-private enum class Tab { STUDY, DICTIONARY, LIBRARY }
+private enum class Tab(val label: String, @DrawableRes val icon: Int) {
+    STUDY("Study", R.drawable.ic_layers),
+    DICTIONARY("Dictionary", R.drawable.ic_search),
+    LIBRARY("Library", R.drawable.ic_list),
+}
 
 /** Full-screen surfaces layered above the tabs (and the nav bar) without a NavHost. */
 private sealed interface AppOverlay {
@@ -63,7 +79,7 @@ private sealed interface AppOverlay {
 
     /**
      * New-word triage. A null [batch] asks the thin-deck rule how many to offer; a number
-     * is the manual batch from the Study strip, which does not wait on that rule.
+     * is the manual batch from the Study menu, which does not wait on that rule.
      */
     data class Triage(val batch: Int?) : AppOverlay
 
@@ -119,7 +135,6 @@ fun AppRoot(
     val context = LocalContext.current
     val app = context.applicationContext as HanziApp
     val scope = rememberCoroutineScope()
-    val eth = EthanTheme.colors
 
     var selectedTab by rememberSaveable { mutableStateOf(Tab.STUDY) }
 
@@ -268,143 +283,71 @@ fun AppRoot(
         onWidgetItemConsumed()
     }
 
-    // Labels stay hidden to keep the bar condensed, and flash for a moment after any tap so
-    // the icon set stays learnable without a permanent strip of text.
-    var labelTick by remember { mutableIntStateOf(0) }
-    var labelsShown by remember { mutableStateOf(false) }
-    LaunchedEffect(labelTick) {
-        if (labelTick == 0) return@LaunchedEffect
-        labelsShown = true
-        kotlinx.coroutines.delay(1500)
-        labelsShown = false
+    fun study(source: DeckSource) {
+        studyLookupStack.dismiss()
+        dictLookupStack.dismiss()
+        studySource = source
+        selectedTab = Tab.STUDY
     }
 
-    Scaffold(
-        containerColor = eth.paper1,
-        bottomBar = {
-            NavigationBar(
-                modifier = Modifier.height(64.dp),
-                containerColor = eth.paper0,
-                tonalElevation = 0.dp,
-            ) {
-                val itemColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = eth.accent,
-                    selectedTextColor = eth.accent,
-                    unselectedIconColor = eth.textFaint,
-                    unselectedTextColor = eth.textFaint,
-                    indicatorColor = eth.surfaceAccentSoft,
-                )
-                fun label(text: String): (@Composable () -> Unit)? =
-                    if (labelsShown) {
-                        { Text(text, fontFamily = InstrumentSans, fontSize = 11.sp) }
-                    } else {
-                        null
-                    }
-                NavigationBarItem(
-                    selected = selectedTab == Tab.STUDY,
-                    onClick = {
-                        labelTick++
-                        if (selectedTab == Tab.STUDY) studyLookupStack.dismiss()
-                        else selectedTab = Tab.STUDY
-                    },
-                    icon = { Icon(Icons.Filled.PlayArrow, contentDescription = "Study") },
-                    label = label("Study"),
-                    alwaysShowLabel = false,
-                    colors = itemColors,
-                )
-                NavigationBarItem(
-                    selected = selectedTab == Tab.DICTIONARY,
-                    onClick = {
-                        labelTick++
-                        if (selectedTab == Tab.DICTIONARY) dictLookupStack.dismiss()
-                        else selectedTab = Tab.DICTIONARY
-                    },
-                    icon = { Icon(Icons.Outlined.Search, contentDescription = "Dictionary") },
-                    label = label("Dictionary"),
-                    alwaysShowLabel = false,
-                    colors = itemColors,
-                )
-                NavigationBarItem(
-                    selected = selectedTab == Tab.LIBRARY,
-                    onClick = { labelTick++; selectedTab = Tab.LIBRARY },
-                    icon = { Icon(Icons.Outlined.List, contentDescription = "Library") },
-                    label = label("Library"),
-                    alwaysShowLabel = false,
-                    colors = itemColors,
-                )
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+    val outlines = remember(repository) { OutlineStore(repository) }
+    CompositionLocalProvider(LocalOutlines provides outlines) {
+    Column(Modifier.fillMaxSize().background(Ink.colors.paper)) {
+        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
             // Each tab keeps its saveable state while another is showing. Without the holder,
             // leaving a tab discarded its rememberSaveable values, so the Dictionary feed came
             // back at the top, in tiles, and rescanning after a visit to Study.
             tabStates.SaveableStateProvider(selectedTab.name) {
                 when (selectedTab) {
                     Tab.STUDY -> {
-                        val src = studySource ?: DeckSource.Everything
-                        PracticeScreen(
-                            repository = repository,
-                            hskLevels = hskLevels,
-                            tts = tts,
-                            source = src ?: DeckSource.Everything,
-                            resumeToken = studyResumeToken,
-                            lookupStack = studyLookupStack,
-                            onSwitchToDictionary = { selectedTab = Tab.DICTIONARY },
-                            onEditList = { listId -> overlay = AppOverlay.ListEdit(listId) },
-                            onAddNewWords = { batch -> overlay = AppOverlay.Triage(batch) },
-                            onFinalCheck = { overlay = AppOverlay.FinalCheck },
-                            onChooseDeck = { selectedTab = Tab.LIBRARY },
-                        )
-                        if (studyLookupStack.isOpen) {
-                            LookupSheet(
-                                stack = studyLookupStack,
+                        Covered(studyLookupStack.isOpen) {
+                            PracticeScreen(
                                 repository = repository,
-                                userRepository = userRepository,
+                                hskLevels = hskLevels,
                                 tts = tts,
+                                source = studySource ?: DeckSource.Everything,
+                                resumeToken = studyResumeToken,
+                                lookupStack = studyLookupStack,
+                                onEditList = { listId -> overlay = AppOverlay.ListEdit(listId) },
+                                onAddNewWords = { batch -> overlay = AppOverlay.Triage(batch) },
+                                onFinalCheck = { overlay = AppOverlay.FinalCheck },
+                                onChooseDeck = { studySource = it },
+                                onOpenLibrary = { selectedTab = Tab.LIBRARY },
                             )
                         }
+                        LookupSheet(studyLookupStack, repository, userRepository, tts, onStudy = ::study)
                     }
                     Tab.DICTIONARY -> {
-                        SearchScreen(
-                            repository = repository,
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            lookupStack = dictLookupStack,
-                            tts = tts,
-                        )
-                        if (dictLookupStack.isOpen) {
-                            LookupSheet(
-                                stack = dictLookupStack,
+                        Covered(dictLookupStack.isOpen) {
+                            SearchScreen(
                                 repository = repository,
-                                userRepository = userRepository,
-                                tts = tts,
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                lookupStack = dictLookupStack,
                             )
                         }
+                        LookupSheet(dictLookupStack, repository, userRepository, tts, onStudy = ::study)
                     }
-                    Tab.LIBRARY -> {
-                        LibraryScreen(
-                            repository = repository,
-                            userRepository = userRepository,
-                            hskLevels = hskLevels,
-                            onPractice = { src ->
-                                studySource = src
-                                selectedTab = Tab.STUDY
-                            },
-                            onLookup = { entry ->
-                                dictLookupStack.push(entry)
-                                selectedTab = Tab.DICTIONARY
-                            },
-                            onOpenSettings = { overlay = AppOverlay.Settings },
-                            onOpenArchive = { overlay = AppOverlay.Archive },
-                            onOpenFinalCheck = { overlay = AppOverlay.FinalCheck },
-                            onEditList = { listId -> overlay = AppOverlay.ListEdit(listId) },
-                            onAddFromLesson = { overlay = AppOverlay.Lesson("") },
-                            reloadToken = libraryReload,
-                        )
-                    }
+                    Tab.LIBRARY -> LibraryScreen(
+                        userRepository = userRepository,
+                        hskLevels = hskLevels,
+                        onPractice = ::study,
+                        onOpenSettings = { overlay = AppOverlay.Settings },
+                        onOpenArchive = { overlay = AppOverlay.Archive },
+                        onOpenFinalCheck = { overlay = AppOverlay.FinalCheck },
+                        onEditList = { listId -> overlay = AppOverlay.ListEdit(listId) },
+                        onAddFromLesson = { overlay = AppOverlay.Lesson("") },
+                        reloadToken = libraryReload,
+                    )
                 }
             }
+        }
+        TabBar(selectedTab) { tab ->
+            // The tab already showing puts its lookup away.
+            if (tab == selectedTab) {
+                if (tab == Tab.STUDY) studyLookupStack.dismiss() else dictLookupStack.dismiss()
+            }
+            selectedTab = tab
         }
     }
 
@@ -462,10 +405,39 @@ fun AppRoot(
                 },
                 onPractice = { src ->
                     closeOverlay()
-                    studySource = src
-                    selectedTab = Tab.STUDY
+                    study(src)
                 },
                 onBack = ::closeOverlay,
             )
+    }
+    }
+}
+
+/** Keeps a screen composed, with its state, while hiding it from TalkBack under a lookup page. */
+@Composable
+private fun Covered(covered: Boolean, content: @Composable () -> Unit) {
+    Box(if (covered) Modifier.clearAndSetSemantics {} else Modifier) { content() }
+}
+
+@Composable
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    val colors = Ink.colors
+    Row(
+        Modifier.fillMaxWidth().topRule().background(colors.sheet.copy(alpha = 0.4f))
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .selectableGroup(),
+    ) {
+        for (tab in Tab.entries) {
+            val on = tab == selected
+            val tint = if (on) colors.accent else colors.muted
+            Column(
+                Modifier.weight(1f).heightIn(min = 54.dp).selectable(on, role = Role.Tab) { onSelect(tab) }.padding(top = 7.dp, bottom = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            ) {
+                LineIcon(tab.icon, null, 20.dp, tint)
+                Text(tab.label, style = Type.sans(11, 13, if (on) FontWeight.Bold else FontWeight.Medium), color = tint, maxLines = 1)
+            }
+        }
     }
 }

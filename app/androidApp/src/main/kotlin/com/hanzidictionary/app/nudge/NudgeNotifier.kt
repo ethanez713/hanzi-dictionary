@@ -15,21 +15,25 @@ import androidx.core.content.ContextCompat
 import com.hanzidictionary.app.HanziApp
 import com.hanzidictionary.app.MainActivity
 import com.hanzidictionary.app.R
+import com.hanzidictionary.app.widget.CardArt
+import com.hanzidictionary.app.widget.CardArt.Face
 import com.hanzidictionary.app.widget.PracticeWidgetProvider
+import com.hanzidictionary.app.widget.setArt
 import com.hanzidictionary.core.NudgeGraded
 import com.hanzidictionary.core.NudgeSession
 import com.hanzidictionary.core.Rating
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.nudgeDoneTitle
 import com.hanzidictionary.core.nudgeStatusLine
+import kotlin.math.min
 
 /**
  * Builds and posts the study-reminder notification — the practice screen in miniature, in its
- * own palette and type (see [NudgeArt] for why the text is drawn rather than set).
+ * own palette and type (see [CardArt] for why the text is drawn rather than set).
  *
  * Same verbs as the widget and the practice swipes, for the same reason: a notification (like
- * a widget) gets taps and no gestures, so Again and Good become two gutters either side of the
- * card, and tapping the card opens it in the app. The gutters grade in place via
+ * a widget) gets taps and no gestures, so Again and Knew are buttons, and tapping the card or
+ * Reveal opens it in the app. The two grades are written in place via
  * [NudgeReceiver]; there is no Hard/Easy here, as everywhere else in the app.
  *
  * A custom RemoteViews body does the drawing, but it sits inside a
@@ -105,22 +109,14 @@ internal object NudgeNotifier {
             val last = session.previous
             val streakDays = (context.applicationContext as? HanziApp)?.studyRepository?.streakState()?.current ?: 0
             val headline = nudgeDoneTitle(session.graded, streakDays)
-            val art = NudgeArt(context)
+            val art = CardArt(context)
             val done = RemoteViews(context.packageName, R.layout.notification_done)
-            val width = art.contentWidthDp
-            done.setArt(
-                context, R.id.nudge_done_title,
-                art.line(headline, R.font.piazzolla_semibold, 15f, width),
-                R.color.nudge_ink, headline,
-            )
+            val width = contentWidthDp(context) - 20f
+            done.setArt(context, R.id.nudge_done_title, art.line(headline, Face.HEADING, 17f, width), R.color.nudge_ink, headline)
             val detail = last?.let { "${it.front}  ${it.answer}" }
             if (detail != null) {
                 done.setViewVisibility(R.id.nudge_done_detail, View.VISIBLE)
-                done.setArt(
-                    context, R.id.nudge_done_detail,
-                    art.line(detail, R.font.noto_sans_cjk_sc, 13f, width),
-                    R.color.nudge_text_muted, detail,
-                )
+                done.setArt(context, R.id.nudge_done_detail, art.line(detail, Face.SANS, 13f, width), R.color.nudge_text_muted, detail)
             }
             builder
                 .setContentTitle(headline)
@@ -131,7 +127,7 @@ internal object NudgeNotifier {
                 .setAutoCancel(true)
                 .setTimeoutAfter(DONE_TIMEOUT_MS)
         } else {
-            val art = NudgeArt(context)
+            val art = CardArt(context)
             val status = readNudgeStatus(context, streakInTitle)
             builder
                 .setContentTitle(title)
@@ -144,25 +140,18 @@ internal object NudgeNotifier {
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     }
 
-    /** The one-row strip: marks only, glyph alone — the practice gutters with hints off. */
-    private fun collapsed(context: Context, art: NudgeArt, item: StudyItem, front: String): RemoteViews {
+    /** The one-row strip: the character between its two grades. */
+    private fun collapsed(context: Context, art: CardArt, item: StudyItem, front: String): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_card_small)
-        val cardWidth = cardWidthDp(art) - 8f
-        views.setArt(context, R.id.nudge_glyph, art.glyph(front, cardWidth, 40f, maxSp = 30f), R.color.nudge_ink, front)
-        views.setArt(context, R.id.zone_miss_mark, art.line("✗", R.font.ibm_plex_mono_regular, 16f, 40f), R.color.nudge_amber_ink)
-        views.setArt(context, R.id.zone_knew_mark, art.line("✓", R.font.ibm_plex_mono_regular, 16f, 40f), R.color.nudge_jade_ink)
+        views.setArt(context, R.id.nudge_glyph, art.glyph(front, contentWidthDp(context) / 3f - 12f, 40f), R.color.nudge_ink, front)
+        bindGrades(context, views, art, contentWidthDp(context) / 3f)
         bindTaps(context, views, item)
         return views
     }
 
-    /**
-     * The practice screen in miniature (see notification_card.xml). Type follows the theme's
-     * roles: Piazzolla for the headline, Noto CJK for anything Chinese, Plex Mono for the gutter
-     * marks, their tracked labels and the streak/goal line, Instrument Sans for prose.
-     */
     private fun expanded(
         context: Context,
-        art: NudgeArt,
+        art: CardArt,
         item: StudyItem,
         front: String,
         title: String,
@@ -170,50 +159,35 @@ internal object NudgeNotifier {
         status: String?,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_card)
-        val width = art.contentWidthDp
-        views.setArt(context, R.id.nudge_title, art.line(title, R.font.piazzolla_semibold, 16f, width), R.color.nudge_ink, title)
-
+        val width = contentWidthDp(context) - 20f
+        // The card stays face-down, as the study card's front does: Reveal opens it in the app
+        // with the answer showing. Only the card just graded is shown answered.
+        val glyphWidth = if (front.length == 1) 56f else min(front.length * 40f, width * 0.45f)
+        val beside = width - glyphWidth - 14f
+        views.setArt(context, R.id.nudge_glyph, art.glyph(front, glyphWidth, 56f), R.color.nudge_ink, front)
+        views.setArt(context, R.id.nudge_title, art.line(title, Face.HEADING, 17f, beside), R.color.nudge_ink, title)
         if (status != null) {
             views.setViewVisibility(R.id.nudge_status, View.VISIBLE)
-            views.setArt(
-                context, R.id.nudge_status,
-                art.line(status, R.font.ibm_plex_mono_regular, 11f, width),
-                R.color.nudge_text_muted, status,
-            )
+            views.setArt(context, R.id.nudge_status, art.line(status, Face.SANS, 12f, beside), R.color.nudge_text_muted, status)
         }
-
         if (previous != null) {
+            val said = "${if (previous.knew) "Knew" else "Again"}: ${previous.front}  ${previous.answer}"
             views.setViewVisibility(R.id.nudge_previous, View.VISIBLE)
             views.setArt(
-                context, R.id.nudge_previous_front,
-                art.line(previous.front, R.font.noto_sans_cjk_sc, 15f, width * 0.25f), R.color.nudge_ink, previous.front,
-            )
-            views.setArt(
-                context, R.id.nudge_previous_answer,
-                art.line(previous.answer, R.font.instrument_sans_regular, 13f, width * 0.55f), R.color.nudge_text_muted, previous.answer,
-            )
-            views.setArt(
-                context, R.id.nudge_previous_mark,
-                art.line(if (previous.knew) "✓" else "✗", R.font.ibm_plex_mono_regular, 13f, 24f),
-                if (previous.knew) R.color.nudge_jade_ink else R.color.nudge_amber_ink,
-                if (previous.knew) "knew it" else "didn't know it",
+                context, R.id.nudge_previous, art.line(said, Face.SANS, 13f, width),
+                if (previous.knew) R.color.nudge_ok else R.color.nudge_meaning, said,
             )
         }
-
-        // The card stays face-down, as the practice card's front does: "Tap to reveal" opens it
-        // in the app with the answer showing. Only the card just graded is shown answered.
-        val cardWidth = cardWidthDp(art) - 16f
-        views.setArt(context, R.id.nudge_glyph, art.glyph(front, cardWidth, 94f, maxSp = 72f), R.color.nudge_ink, front)
-        views.setArt(context, R.id.nudge_hint, art.line("Tap to reveal", R.font.instrument_sans_regular, 12f, cardWidth), R.color.nudge_text_faint)
-
-        val gutter = width / 5f
-        views.setArt(context, R.id.zone_miss_mark, art.line("✗", R.font.ibm_plex_mono_regular, 18f, gutter), R.color.nudge_amber_ink)
-        views.setArt(context, R.id.zone_miss_label, art.line("AGAIN", R.font.ibm_plex_mono_regular, 10f, gutter, 0.075f), R.color.nudge_amber_ink)
-        views.setArt(context, R.id.zone_knew_mark, art.line("✓", R.font.ibm_plex_mono_regular, 18f, gutter), R.color.nudge_jade_ink)
-        views.setArt(context, R.id.zone_knew_label, art.line("KNEW", R.font.ibm_plex_mono_regular, 10f, gutter, 0.075f), R.color.nudge_jade_ink)
-
+        bindGrades(context, views, art, width / 3f)
+        views.setArt(context, R.id.zone_reveal_label, art.line("Reveal", Face.SANS_BOLD, 14f, width / 3f), R.color.nudge_ink)
+        views.setOnClickPendingIntent(R.id.zone_reveal, openIntent(context, item))
         bindTaps(context, views, item)
         return views
+    }
+
+    private fun bindGrades(context: Context, views: RemoteViews, art: CardArt, maxWidthDp: Float) {
+        views.setArt(context, R.id.zone_miss_label, art.line("Again", Face.SANS_BOLD, 14f, maxWidthDp), R.color.nudge_meaning)
+        views.setArt(context, R.id.zone_knew_label, art.line("Knew", Face.SANS_BOLD, 14f, maxWidthDp), R.color.nudge_ok)
     }
 
     /**
@@ -232,8 +206,10 @@ internal object NudgeNotifier {
         )
     }.getOrNull()
 
-    /** The card's share of the row: gutters 1 : card 3 : gutter 1, less the card's margins. */
-    private fun cardWidthDp(art: NudgeArt) = (art.contentWidthDp - 12f) * 3f / 5f
+    /** Usable body width of a notification, in dp: screen minus the shade's side margins and the
+     * decorated style's own padding. An estimate, and the ImageViews scale down to fit. */
+    private fun contentWidthDp(context: Context): Float =
+        (context.resources.configuration.screenWidthDp - 64).coerceIn(200, 420).toFloat()
 
     private fun bindTaps(context: Context, views: RemoteViews, item: StudyItem) {
         views.setOnClickPendingIntent(R.id.zone_miss, gradeIntent(context, Rating.AGAIN, item))
