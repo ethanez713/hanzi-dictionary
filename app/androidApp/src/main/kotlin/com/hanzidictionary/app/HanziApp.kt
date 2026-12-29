@@ -2,6 +2,7 @@ package com.hanzidictionary.app
 
 import android.app.Application
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.hanzidictionary.app.ui.StudyHistory
 import com.hanzidictionary.app.audio.MandarinTts
 import com.hanzidictionary.app.nudge.NudgeNotifier
 import com.hanzidictionary.app.nudge.NudgeScheduler
@@ -56,6 +57,8 @@ open class HanziApp : Application() {
      */
     @Volatile
     var practiceCardPin: CardPin? = null
+
+    val studyHistory = StudyHistory()
 
     /** When the app last went to the background, so a return can tell "I'm still doing this"
      * from "I'm doing something else now" (see `isStaleSession`). Persisted, not only held in

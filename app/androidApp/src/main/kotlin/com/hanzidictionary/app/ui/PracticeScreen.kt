@@ -8,9 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hanzidictionary.app.HanziApp
@@ -51,14 +54,39 @@ import com.hanzidictionary.core.Rating
 import com.hanzidictionary.core.StudyItem
 import com.hanzidictionary.core.StudyList
 import com.hanzidictionary.core.deckOpenedAt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * What was done in this session, held for the life of the process so Undo still works after a look
+ * at another tab. [scope] runs the writes, which must finish even when Study is left mid-grade.
+ */
+class StudyHistory {
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    internal var steps by mutableStateOf<List<StudyStep>>(emptyList())
+    internal var knew by mutableIntStateOf(0)
+    internal var again by mutableIntStateOf(0)
+    private var source: DeckSource? = null
+
+    internal fun startFor(deck: DeckSource) {
+        if (source != deck) clear()
+        source = deck
+    }
+
+    fun clear() {
+        steps = emptyList()
+        knew = 0
+        again = 0
+    }
+}
+
 /** One thing done to a card, kept so the header's Undo can take it back. */
-private class StudyStep(
+internal class StudyStep(
     val entry: DeckEntry,
     val revealed: Boolean,
     val rating: Rating?,
@@ -95,9 +123,7 @@ fun PracticeScreen(
     // whole deck is running dry. 0 while there is plenty coming up.
     var newWordsWanted by remember { mutableIntStateOf(0) }
     var finalCheckReady by remember { mutableIntStateOf(0) }
-    var steps by remember { mutableStateOf<List<StudyStep>>(emptyList()) }
-    var knew by rememberSaveable(source) { mutableIntStateOf(0) }
-    var again by rememberSaveable(source) { mutableIntStateOf(0) }
+    val history = app.studyHistory
 
     // "Keep going" after a finished session deals a fresh deck from the same source.
     var reloadDeck by remember { mutableIntStateOf(0) }
@@ -131,7 +157,7 @@ fun PracticeScreen(
         val pin = app.practiceCardPin
         state = if (underWay) state.refreshed(entries, pin) else deckOpenedAt(entries, pin)
         summaries = found
-        if (!underWay) steps = emptyList()
+        history.startFor(source)
         dealtFrom = source
         val (wanted, ready) = withContext(Dispatchers.IO) {
             app.studyRepository.newWordsWanted() to app.studyRepository.finalCheckStatus().eligible
@@ -177,12 +203,12 @@ fun PracticeScreen(
         val entry = state.current ?: return
         // A gap this long means the app was backgrounded mid-card, not that recall took minutes.
         val reveal = revealMs?.takeIf { it <= REVEAL_MS_CAP }
-        val write = scope.async(Dispatchers.IO) {
+        val write = history.scope.async(Dispatchers.IO) {
             app.studyRepository.gradeUndoably(entry.item, rating, revealMs = reveal)
         }
         lastWrite = write
-        steps = steps + StudyStep(entry, state.revealed, rating) { app.studyRepository.undoGrade(write.await()) }
-        if (rating == Rating.AGAIN) again++ else knew++
+        history.steps += StudyStep(entry, state.revealed, rating) { app.studyRepository.undoGrade(write.await()) }
+        if (rating == Rating.AGAIN) history.again++ else history.knew++
         state = state.advance(requeue = rating == Rating.AGAIN)
         scope.launch {
             write.await()
@@ -192,13 +218,13 @@ fun PracticeScreen(
 
     fun skip() {
         val entry = state.current ?: return
-        steps = steps + StudyStep(entry, state.revealed, rating = null, putBack = null)
+        history.steps += StudyStep(entry, state.revealed, rating = null, putBack = null)
         state = state.advance(requeue = true)
     }
 
     fun undo(step: StudyStep) {
-        if (step !in steps) return
-        steps = steps - step
+        if (step !in history.steps) return
+        history.steps -= step
         lastWrite = scope.launch {
             val reversed = withContext(Dispatchers.IO) { step.putBack?.invoke() ?: true }
             val label = summaries[step.entry.item.itemId]?.text.orEmpty()
@@ -207,9 +233,9 @@ fun PracticeScreen(
                 return@launch
             }
             when (step.rating) {
-                Rating.AGAIN -> again = (again - 1).coerceAtLeast(0)
+                Rating.AGAIN -> history.again = (history.again - 1).coerceAtLeast(0)
                 null -> {}
-                else -> knew = (knew - 1).coerceAtLeast(0)
+                else -> history.knew = (history.knew - 1).coerceAtLeast(0)
             }
             if (dealtFrom == source) state = state.restored(step.entry, step.revealed)
             if (step.putBack != null) PracticeWidgetUpdater.refresh(context)
@@ -219,13 +245,13 @@ fun PracticeScreen(
     fun archive() {
         val entry = state.current ?: return
         val label = summaries[entry.item.itemId]?.text ?: entry.item.itemId
-        val write = scope.async(Dispatchers.IO) { app.studyRepository.archive(entry.item) }
+        val write = history.scope.async(Dispatchers.IO) { app.studyRepository.archive(entry.item) }
         lastWrite = write
         val step = StudyStep(entry, state.revealed, rating = null) {
             app.studyRepository.undoArchive(write.await())
             true
         }
-        steps = steps + step
+        history.steps += step
         state = state.advance(requeue = false)
         scope.launch {
             write.await()
@@ -243,8 +269,8 @@ fun PracticeScreen(
             StudyHeader(
                 source = source,
                 left = state.deck.size.takeIf { loaded && app.settings.showCardsLeft && it > 0 },
-                canUndo = steps.isNotEmpty(),
-                onUndo = { steps.lastOrNull()?.let(::undo) },
+                canUndo = history.steps.isNotEmpty(),
+                onUndo = { history.steps.lastOrNull()?.let(::undo) },
                 onChooseDeck = onChooseDeck,
                 onOpenLibrary = onOpenLibrary,
                 newWordsWanted = newWordsWanted,
@@ -266,9 +292,8 @@ fun PracticeScreen(
             !loaded -> Loading()
             entry == null -> Column(Modifier.padding(10.dp)) {
                 if (state.finished) {
-                    SessionDone(knew, again) {
-                        knew = 0
-                        again = 0
+                    SessionDone(history.knew, history.again) {
+                        history.clear()
                         reloadDeck++
                     }
                 } else {
@@ -404,7 +429,7 @@ private fun DeckPicker(source: DeckSource, onChoose: (DeckSource) -> Unit, onOpe
 @Composable
 private fun AnswerButtons(onAgain: () -> Unit, onSkip: () -> Unit, onKnew: () -> Unit) {
     val colors = Ink.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AnswerButton("Again", R.drawable.ic_arrow_left, true, colors.meaning, colors.meaningSoft, colors.meaning, Modifier.weight(1f), onAgain)
         AnswerButton("Skip", R.drawable.ic_arrow_up, true, colors.ink, Color.Transparent, colors.line, Modifier.width(98.dp), onSkip)
         AnswerButton("Knew", R.drawable.ic_arrow_right, false, colors.ok, colors.okSoft, colors.ok, Modifier.weight(1f), onKnew)
@@ -424,13 +449,13 @@ internal fun AnswerButton(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier.heightIn(min = 52.dp).clip(PanelShape).background(fill).border(1.dp, outline, PanelShape)
+        modifier.fillMaxHeight().heightIn(min = 52.dp).clip(PanelShape).background(fill).border(1.dp, outline, PanelShape)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (arrowFirst) LineIcon(arrow, null, 16.dp, tint)
-        Text(text, Modifier.weight(1f, fill = false), style = Type.sans(16, 20, FontWeight.Bold), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, Modifier.weight(1f, fill = false), style = Type.sans(16, 20, FontWeight.Bold), color = tint, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (!arrowFirst) LineIcon(arrow, null, 16.dp, tint)
     }
 }
@@ -457,7 +482,7 @@ private fun EmptyDeck(source: DeckSource, onOpenLibrary: () -> Unit, onAddWords:
     val ownList = source is DeckSource.UserList || source is DeckSource.Everything
     StateRow(
         R.drawable.ic_layers,
-        "Nothing in ${sourceLabel(source)}",
+        if (source is DeckSource.Everything) "Nothing to study" else "Nothing in ${sourceLabel(source)}",
         caption = when (source) {
             is DeckSource.Encountered -> "looked up or found in photos, not in a list"
             is DeckSource.Hsk, is DeckSource.Series -> "every character is archived"

@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,11 +94,12 @@ fun BrushGlyph(
     color: Color = Ink.colors.ink,
 ) {
     val store = LocalOutlines.current
-    val outline by produceState(store.cached(char), char) {
-        if (!store.isLoaded(char)) withContext(Dispatchers.IO) { store.load(char) }
-        value = store.cached(char)
+    var loaded by remember(store, char) { mutableStateOf(store.isLoaded(char)) }
+    LaunchedEffect(store, char) {
+        if (!loaded) withContext(Dispatchers.IO) { store.load(char) }
+        loaded = true
     }
-    val drawn = outline
+    val drawn = if (loaded) store.cached(char) else null
     val meaning = Ink.colors.meaning
     Box(modifier.size(size).semantics { contentDescription = char }, contentAlignment = Alignment.Center) {
         when {
@@ -107,7 +111,7 @@ fun BrushGlyph(
                     }
                 }
             }
-            store.isLoaded(char) -> {
+            loaded -> {
                 val fontSize = with(LocalDensity.current) { (size * 0.86f).toSp() }
                 Text(char, fontFamily = LocalCjk.current, fontSize = fontSize, lineHeight = fontSize, color = color, softWrap = false)
             }

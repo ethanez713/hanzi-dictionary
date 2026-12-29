@@ -104,6 +104,8 @@ fun SearchScreen(
     repository: HanziRepository,
     query: String,
     onQueryChange: (String) -> Unit,
+    byParts: Boolean,
+    onByParts: () -> Unit,
     lookupStack: LookupStack,
 ) {
     val context = LocalContext.current
@@ -446,7 +448,6 @@ fun SearchScreen(
 
     // Component-compose mode (spec §9 / M3.7): the query's CJK characters are read as
     // PARTS and results are the characters containing all of them (氵青 → 清).
-    var composeMode by rememberSaveable { mutableStateOf(false) }
     val composeParts = remember(query) { extractComposeParts(query) }
 
     // Characters and words are queried together so both sections land in the same frame: if they
@@ -454,12 +455,12 @@ fun SearchScreen(
     // character rows would then be inserted above the viewport. Carries the query it answers:
     // until the next answer lands the previous results stay up, and "No results" is said only
     // about a finished search.
-    val found by produceState(Found(), query, composeMode) {
+    val found by produceState(Found(), query, byParts) {
         val q = query
         fun characters(text: String) = repository.search(text, SEARCH_CHARACTERS).filter { glyphPaint.hasGlyph(it.char) }
         value = when {
             q.isBlank() -> Found(q)
-            composeMode && composeParts.isNotEmpty() -> withContext(Dispatchers.IO) {
+            byParts && composeParts.isNotEmpty() -> withContext(Dispatchers.IO) {
                 Found(q, repository.composeSearch(composeParts, SEARCH_CHARACTERS).filter { glyphPaint.hasGlyph(it.char) })
             }
             else -> withContext(Dispatchers.IO) {
@@ -484,7 +485,7 @@ fun SearchScreen(
         snackbar = snackbar,
         insetBottom = false,
         header = {
-            SearchBar(query, onQueryChange, composeMode, composeParts) { composeMode = !composeMode }
+            SearchBar(query, onQueryChange, byParts, composeParts, onByParts)
         },
         bottomBar = {
             if (selecting && !searching) {
@@ -572,7 +573,7 @@ fun SearchScreen(
                 "No results for “$query”",
                 Modifier.padding(10.dp),
                 caption = when {
-                    composeMode && composeParts.isNotEmpty() -> "no character has all of these parts"
+                    byParts && composeParts.isNotEmpty() -> "no character has all of these parts"
                     else -> found.close?.let { "close: $it" }
                 },
                 action = if (found.close != null) "Search" else null,

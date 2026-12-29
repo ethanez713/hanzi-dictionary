@@ -3,10 +3,11 @@ package com.hanzidictionary.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
@@ -107,6 +107,7 @@ private data class Loaded(
  * Archived members stay visible at the bottom rather than vanishing: the list is a record
  * of what you studied, and seeing the pile grow is the reward.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ListDetailScreen(
     listId: Long,
@@ -328,12 +329,8 @@ fun ListDetailScreen(
         LazyColumn(Modifier.fillMaxSize()) {
             item(key = "summary") {
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Figure(learning.size, "studying")
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Figure(learning.size, "studying", modifier = Modifier.align(Alignment.CenterVertically))
                         if (readyCount > 0) {
                             Figure(
                                 readyCount, "ready", Ink.colors.ok,
@@ -341,7 +338,7 @@ fun ListDetailScreen(
                                 underlined = showReadyOnly,
                             )
                         }
-                        Figure(archived.size, "archived")
+                        Figure(archived.size, "archived", modifier = Modifier.align(Alignment.CenterVertically))
                     }
                     Box {
                         ChoiceText(sort.label, { sortMenuOpen = true }, "Sort")

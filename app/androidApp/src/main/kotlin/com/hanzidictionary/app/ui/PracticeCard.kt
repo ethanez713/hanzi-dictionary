@@ -1,5 +1,8 @@
 package com.hanzidictionary.app.ui
 
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
@@ -70,7 +73,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                 gloss = w.senses.take(3).joinToString("; "),
                 components = emptyList(),
                 wordsLabel = "Made of",
-                words = w.chars.map { BackWord(it.char, w.syllableOf(it.char), it.definition?.let(::shortGloss)) },
+                words = w.chars.filter { it.char in w.simp }.map { BackWord(it.char, w.syllableOf(it.char), it.definition?.let(::shortGloss)) },
                 sentences = repository.cardSentences(w.simp),
                 speakText = w.simp,
                 otherForms = listOfNotNull(w.trad.takeIf { it != w.simp }),
@@ -148,7 +151,7 @@ fun FlipLeaf(
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 if (text == null) return@BoxWithConstraints
                 val single = isSingleHan(text)
-                val front = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(maxWidth * 0.94f / text.length, 150.dp)
+                val front = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
                 val back = if (single) BACK_GLYPH else min(BACK_WORD, maxWidth * 0.5f / text.length)
                 val frontWidth = if (single) front else front * text.length
                 val turned = flip.value == 1f
@@ -210,10 +213,20 @@ private fun CardText(text: String, size: Dp, parts: Boolean, modifier: Modifier 
     }
     val fontSize = with(LocalDensity.current) { (size * 0.98f).toSp() }
     Text(
-        text, modifier,
+        text, modifier.centredByBaseline(size, size * 0.98f),
         style = cjkStyle(LocalCjk.current, 40).copy(fontSize = fontSize, lineHeight = fontSize * 1.02f),
         maxLines = 1, softWrap = false,
     )
+}
+
+/**
+ * Makes a line of Chinese [height] tall with its characters in the middle. Fonts disagree about the
+ * space above a character, but its middle is always about 0.38 em over the baseline.
+ */
+private fun Modifier.centredByBaseline(height: Dp, em: Dp) = layout { measurable, _ ->
+    val line = measurable.measure(Constraints())
+    val tall = height.roundToPx()
+    layout(line.width, tall) { line.place(0, tall / 2 + (em * 0.38f).roundToPx() - line[FirstBaseline]) }
 }
 
 /** The flashcard. The first tap turns it over, the second opens the full page. */

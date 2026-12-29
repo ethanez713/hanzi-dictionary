@@ -140,6 +140,7 @@ fun AppRoot(
 
     // Shared search query — lifted so a share intent can prefill it
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchByParts by rememberSaveable { mutableStateOf(false) }
 
     // Initial deck source for Study tab (set by widget deep link)
     var studySource by rememberSaveable(stateSaver = DeckSourceSaver) { mutableStateOf<DeckSource?>(null) }
@@ -173,6 +174,7 @@ fun AppRoot(
     LaunchedEffect(staleSessionKey) {
         if (staleSessionKey == 0) return@LaunchedEffect
         app.practiceCardPin = null
+        app.studyHistory.clear()
         searchQuery = ""
         studyLookupStack.dismiss()
         dictLookupStack.dismiss()
@@ -240,6 +242,7 @@ fun AppRoot(
                     overlay = null
                     dictLookupStack.dismiss()
                     searchQuery = hanzi.joinToString("")
+                    searchByParts = false
                     selectedTab = Tab.DICTIONARY
                 }
             }
@@ -323,6 +326,8 @@ fun AppRoot(
                                 repository = repository,
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
+                                byParts = searchByParts,
+                                onByParts = { searchByParts = !searchByParts },
                                 lookupStack = dictLookupStack,
                             )
                         }
