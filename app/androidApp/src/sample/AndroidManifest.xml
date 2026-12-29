@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sample build: its own application id and data, so any state can be shown without
+     touching a real install. See SampleActivity for the switches. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name=".sample.SampleApp"
+        tools:replace="android:name">
+        <activity
+            android:name=".sample.SampleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.HanziDictionary" />
+    </application>
+</manifest>

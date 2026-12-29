@@ -21,6 +21,12 @@ android {
         release {
             isMinifyEnabled = false
         }
+        // Invented data under its own application id: see src/sample.
+        create("sample") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".sample"
+            matchingFallbacks += "debug"
+        }
     }
 
     compileOptions {
