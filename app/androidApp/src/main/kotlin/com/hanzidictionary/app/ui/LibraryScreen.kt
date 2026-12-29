@@ -55,10 +55,12 @@ import com.hanzidictionary.core.DeckSource
 import com.hanzidictionary.core.FinalCheckStatus
 import com.hanzidictionary.core.ListStats
 import com.hanzidictionary.core.StreakState
+import com.hanzidictionary.core.Milestone
 import com.hanzidictionary.core.StudyList
 import com.hanzidictionary.core.UserRepository
 import com.hanzidictionary.core.finalCheckStatusLabel
 import com.hanzidictionary.core.localDay
+import com.hanzidictionary.core.newMilestone
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +78,7 @@ private data class LibraryState(
     val activity: Map<Long, Int>,
     val streak: StreakState,
     val today: Long,
+    val milestone: Milestone?,
 )
 
 /** Library tab: every deck there is to study, what is archived, and how the studying is going. */
@@ -106,6 +109,7 @@ fun LibraryScreen(
             val now = System.currentTimeMillis()
             val tz = TimeZone.getDefault()
             val study = app.studyRepository
+            val streak = study.streakState(now, tz)
             LibraryState(
                 lists = study.lists(),
                 stats = study.statsByList(now),
@@ -116,8 +120,9 @@ fun LibraryScreen(
                 reviewsToday = study.reviewsToday(now),
                 finalCheck = study.finalCheckStatus(),
                 activity = study.activity(now, HEATMAP_LOOKBACK_DAYS, tz),
-                streak = study.streakState(now, tz),
+                streak = streak,
                 today = localDay(now, tz),
+                milestone = newMilestone(streak.current, userRepository.knownIds().size, study.shownMilestones()),
             )
         }
     }
@@ -173,6 +178,12 @@ fun LibraryScreen(
                 "${state.streak.current} d" to "streak",
                 "${state.streak.longest} d" to "best",
             )
+            state.milestone?.let { reached ->
+                StateRow(
+                    R.drawable.ic_badge_check, reached.message, tint = Ink.colors.ok, action = "Dismiss",
+                    onAction = { change { app.studyRepository.markMilestonesShown(setOf(reached.id) + reached.alsoShown) } },
+                )
+            }
             Panel {
                 ColumnTitles()
                 for (list in state.lists) {

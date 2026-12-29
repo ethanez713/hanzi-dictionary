@@ -52,5 +52,5 @@ claims (Duolingo) are self-reported and not independently replicated.
 
 ## Milestones
 
-- **Decision:** celebrate streak days 7/30/100/365 and archived counts 100/500/1000, each once.
+- **Decision:** celebrate streak days 7/30/100/365 and archived counts 100/500/1000, each once, as a row in the Library that stays until dismissed.
   Judgement call; no source.
