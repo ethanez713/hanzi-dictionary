@@ -852,6 +852,11 @@ class HanziRepository(
         }
     }
 
+    /** The character's brush strokes, or null when the pack has no outline and the font must do. */
+    fun brushStrokes(glyphId: String): List<BrushStroke>? =
+        db.hanziQueries.outlineForGlyph(glyphId).executeAsOneOrNull()
+            ?.let { decodeStrokes(it.strokes, it.meaning_strokes) }
+
     fun sources(): List<SourceInfo> =
         db.hanziQueries.allSources().executeAsList()
             .map { SourceInfo(it.id, it.name, it.license, it.url, it.version) }

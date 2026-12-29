@@ -27,7 +27,7 @@ STATS_PATH = BUILD_DIR / "build_stats.json"
 BLOCKED_LICENSE_MARKERS = ("NC", "PRIVATE", "UNCONFIRMED")
 
 
-REQUIRED_TABLES = ("source", "glyph", "reading", "decomposition", "component_use", "word", "word_char", "sentence")
+REQUIRED_TABLES = ("source", "glyph", "reading", "decomposition", "component_use", "word", "word_char", "sentence", "glyph_outline")
 
 
 def check_not_empty(conn: sqlite3.Connection) -> list[str]:
@@ -54,6 +54,7 @@ def check_referential_integrity(conn: sqlite3.Connection) -> list[str]:
         ("word_char.glyph_id -> glyph", "SELECT COUNT(*) FROM word_char WHERE glyph_id NOT IN (SELECT id FROM glyph)"),
         ("confusable.glyph_a -> glyph", "SELECT COUNT(*) FROM confusable WHERE glyph_a NOT IN (SELECT id FROM glyph)"),
         ("confusable.glyph_b -> glyph", "SELECT COUNT(*) FROM confusable WHERE glyph_b NOT IN (SELECT id FROM glyph)"),
+        ("glyph_outline.glyph_id -> glyph", "SELECT COUNT(*) FROM glyph_outline WHERE glyph_id NOT IN (SELECT id FROM glyph)"),
         ("sentence.simp -> word.simp", "SELECT COUNT(*) FROM sentence WHERE simp NOT IN (SELECT simp FROM word)"),
     ]
     for label, sql in checks:
@@ -109,7 +110,7 @@ def check_license_lint(conn: sqlite3.Connection) -> list[str]:
 
 
 def current_stats(conn: sqlite3.Connection) -> dict[str, int]:
-    tables = ["glyph", "reading", "decomposition", "component_use", "claim", "variant_edge", "phonetic_series", "confusable"]
+    tables = ["glyph", "reading", "decomposition", "component_use", "claim", "variant_edge", "phonetic_series", "confusable", "glyph_outline"]
     return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
 
 

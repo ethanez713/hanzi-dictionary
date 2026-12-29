@@ -137,6 +137,15 @@ CREATE TABLE component_gloss (
     agreement    REAL NOT NULL       -- support / all votes for this component
 );
 
+-- Brush-stroke outline of a character (makemeahanzi graphics.txt, Arphic Public License), in
+-- outlines.encode_strokes' format. Bit n of meaning_strokes is set when stroke n belongs to the
+-- part component_use calls semantic; 0 when that part can't be told apart.
+CREATE TABLE glyph_outline (
+    glyph_id        TEXT NOT NULL PRIMARY KEY REFERENCES glyph(id),
+    strokes         BLOB NOT NULL,
+    meaning_strokes INTEGER NOT NULL
+);
+
 CREATE TABLE script_form (
     glyph_id  TEXT NOT NULL REFERENCES glyph(id),
     era       TEXT NOT NULL,

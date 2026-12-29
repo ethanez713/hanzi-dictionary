@@ -87,3 +87,7 @@ def load_component_glosses(conn: sqlite3.Connection, rows: list[tuple]) -> None:
 def load_sentences(conn: sqlite3.Connection, rows: list[tuple]) -> None:
     conn.executemany("INSERT INTO sentence (simp, zh, en, tatoeba_id, quality, shown)"
                      " VALUES (?,?,?,?,?,?)", rows)
+
+
+def load_outlines(conn: sqlite3.Connection, rows: list[tuple]) -> None:
+    conn.executemany("INSERT INTO glyph_outline (glyph_id, strokes, meaning_strokes) VALUES (?,?,?)", rows)

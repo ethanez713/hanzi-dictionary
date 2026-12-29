@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from fetchers.common import SNAPSHOT_ROOT
-from pipeline import dong, load, lookalike, merge, normalize, parsers, phonetic, pinyin, quality, radicals, word_ids
+from pipeline import dong, load, lookalike, merge, normalize, outlines, parsers, phonetic, pinyin, quality, radicals, word_ids
 from pipeline.normalize import GlyphEntity
 
 SOURCES = ["unihan", "makemeahanzi", "cjkvi-ids", "opencc", "wiktextract", "hsk", "cedict", "wordfreq"]
@@ -760,6 +760,11 @@ def build() -> Path:
             confusable_seen.add((lo, hi))
             confusable_rows.append(row)  # type: ignore[arg-type]
 
+    outline_rows = outlines.outline_rows(
+        snapshot_paths["makemeahanzi"], {row[1]: row[0] for row in glyph_rows}, component_use_rows,
+    )
+    manifests["makemeahanzi-graphics"] = {**manifests["makemeahanzi"], "license": outlines.GRAPHICS_LICENSE}
+
     partial_path = db_path.with_suffix(".db.partial")
     conn = load.init_db(partial_path)
     load.load_sources(conn, manifests)
@@ -776,6 +781,7 @@ def build() -> Path:
     load.load_word_id_aliases(conn, word_alias_rows)
     load.load_component_glosses(conn, component_gloss_rows)
     load.load_sentences(conn, sentence_rows)
+    load.load_outlines(conn, outline_rows)
     conn.commit()
     conn.close()
     partial_path.replace(db_path)
@@ -785,7 +791,8 @@ def build() -> Path:
     print(f"  component_use={len(component_use_rows)} claims={len(claim_rows)}")
     print(f"  variant_edges={len(variant_edge_rows)} phonetic_series={len(phonetic_series_rows)} confusables={len(confusable_rows)}")
     print(f"  words={len(word_rows)} word_chars={len(word_char_rows)} word_id_aliases={len(word_alias_rows)} sentences={len(sentence_rows)}")
-    print(f"  component_glosses={len(component_gloss_rows)}")
+    print(f"  component_glosses={len(component_gloss_rows)} outlines={len(outline_rows)} "
+          f"({sum(1 for r in outline_rows if r[2])} with the meaning part marked)")
     return db_path
 
 

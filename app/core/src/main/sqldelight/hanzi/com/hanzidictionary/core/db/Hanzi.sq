@@ -131,7 +131,18 @@ CREATE TABLE component_gloss (
     agreement    REAL NOT NULL
 );
 
+-- Brush-stroke outline of a character, decoded by Strokes.kt. Bit n of meaning_strokes is set
+-- when stroke n belongs to the part component_use calls semantic.
+CREATE TABLE glyph_outline (
+    glyph_id        TEXT NOT NULL PRIMARY KEY,
+    strokes         BLOB NOT NULL,
+    meaning_strokes INTEGER NOT NULL
+);
+
 -- ---- queries ----
+
+outlineForGlyph:
+SELECT strokes, meaning_strokes FROM glyph_outline WHERE glyph_id = :glyphId;
 
 glyphByChar:
 SELECT * FROM glyph WHERE char = :char;

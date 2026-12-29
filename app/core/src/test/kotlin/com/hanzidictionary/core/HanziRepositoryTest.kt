@@ -60,6 +60,18 @@ class HanziRepositoryTest {
     }
 
     @Test
+    fun brushStrokesMarkTheMeaningPartNotTheDictionaryRadical() {
+        fun marks(char: String) = assertNotNull(repo.brushStrokes(glyphIdOfChar(char)), char).map { it.meaning }
+
+        assertEquals(List(3) { true } + List(8) { false }, marks("清"))
+        // 青 is the dictionary radical of these three and lends each of them its sound.
+        assertEquals(List(8) { false } + List(4) { true }, marks("靓"))
+        assertTrue(marks("静").none { it })
+        assertTrue(marks("靖").none { it })
+        assertNull(repo.brushStrokes("U+20000"))
+    }
+
+    @Test
     fun aMeaningComponentIsGlossedByWhatItContributes() {
         // 页 alone is "page, sheet, leaf" — a borrowed sense. What it lends 项 is "head",
         // which is the only reading under which 工 + 页 arriving at "nape of neck" parses.

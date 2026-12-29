@@ -31,6 +31,7 @@ erDiagram
     source ||--o{ decomposition : source_id
     glyph ||--o{ decomposition : glyph_id
     glyph ||--o{ component_use : glyph_id
+    glyph ||--o| glyph_outline : glyph_id
     source ||--o{ claim : source_id
     glyph ||--o{ variant_edge : from_glyph
     glyph ||--o{ variant_edge : to_glyph
@@ -71,6 +72,11 @@ erDiagram
         TEXT ids
         TEXT region
         TEXT source_id FK
+    }
+    glyph_outline {
+        text glyph_id PK
+        blob strokes "deflated coordinate deltas, see outlines.py"
+        int meaning_strokes "bit per stroke of a meaning part"
     }
     component_use {
         TEXT glyph_id FK
@@ -154,6 +160,10 @@ erDiagram
 ### Structural fields merge; interpretations stay claims
 
 `merge.resolve_decomposition` walks a fixed order: cjkvi-ids ahead of makemeahanzi, and within cjkvi-ids a script-matching region tag ahead of an untagged row. A decomposition whose parts are all encoded characters wins over a higher-priority row that bottoms out in an unencoded shape (`is_navigable`), because the character page has to be able to open the part. Simplified/traditional edges are the union of Unihan and OpenCC, classified as `merger`, `systematic`, or `irregular (unclassified)`. Component function and etymology text are `claim` rows with a `source_id`. So is `role_hint`: makemeahanzi's one-word note on what the meaning part lends each character (`{"component": "月", "hint": "flesh"}`), re-keyed after the Dong override to the component id the shipped `component_use` row carries (`radicals.role_hint_rows`). The app's meaning-family page groups a component's characters by it. `merge.py` does not vote them into one value. The pack is wider, and a disagreement stays visible on `component_use.resolution`. Word ids are a hash of the CC-CEDICT entry (`build.stable_word_id`), so they survive a rebuild from a newer snapshot; `word_id_alias` maps ids that did change (positional ones, and entries CC-CEDICT corrected, compared with the previous `core.db`) for the app to rewrite in user.db (`word_ids.py`).
+
+### Outlines are coloured by role, not by dictionary radical
+
+`outlines.py` marks the strokes that belong to a character's meaning part, taking the role from `component_use` and the strokes from makemeahanzi's `matches`. The dictionary radical would be the easier source and is the wrong part for 静, 靖 and 靓. When a meaning part cannot be located, or its strokes overlap a sound part, nothing is marked and the app draws the character in plain ink.
 
 ### Snapshots are immutable and self-describing
 

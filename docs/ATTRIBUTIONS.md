@@ -18,7 +18,8 @@ dataset repo's NOTICE and the in-app attributions screen (spec §9's IA item 9,
 | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) (MDBG export) | Word-level entries: `word`/`word_char` tables — simplified/traditional forms, pinyin, English definitions ("In words" on character pages) | CC BY-SA 4.0 | [CC-BY-SA-4.0.txt](../LICENSES/CC-BY-SA-4.0.txt) |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018 zh_cn) | `word.freq_rank` — word-level corpus frequency used for result ranking. Chosen over SUBTLEX-CH (research-use terms): same subtitle lineage, open license | CC BY-SA 4.0 | [CC-BY-SA-4.0.txt](../LICENSES/CC-BY-SA-4.0.txt) |
 | [Tatoeba](https://tatoeba.org) (cmn + eng sentence exports, joined via links) | `sentence` table — example Mandarin sentences with English translations shown on word pages (spec §9). Short sentences containing each word, credited in-app | CC BY 2.0 FR | [CC-BY-2.0.txt](../LICENSES/CC-BY-2.0.txt) |
-| [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) (makemeahanzi graphics, Arphic KaiTi outlines) | App launcher icon only: the brush-stroke outline paths of 字 (not shipped in the data pack) | Arphic Public License | [Arphic-Public-License.txt](../LICENSES/Arphic-Public-License.txt) |
+| [makemeahanzi](https://github.com/skishore/makemeahanzi) `graphics.txt` (Arphic PL KaitiM GB / UKai outlines) | `glyph_outline` table — the brush-stroke outlines the app draws large characters from, for characters the pack holds. The strokes are re-encoded as deflated coordinate deltas (`pipeline/outlines.py`) and the medians are left out; the shapes are unchanged | Arphic Public License | [Arphic-Public-License.txt](../LICENSES/Arphic-Public-License.txt) |
+| [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) (the same makemeahanzi outlines) | App launcher icon: the brush-stroke outline paths of 字 | Arphic Public License | [Arphic-Public-License.txt](../LICENSES/Arphic-Public-License.txt) |
 
 ## Bundled app assets (not part of the dataset)
 
@@ -56,9 +57,6 @@ characters, parsed by `pipeline/dong.py` and used as the AUTHORITATIVE override 
 algorithmic detector on the characters it covers. Its license is unconfirmed for publication, so like TED2020 it must not go into
 a published dataset — the override is optional (a clean checkout without the snapshot builds a
 detector-only, publishable pack). See `pipeline/fetchers/fetch_dong_chinese.py`.
-
-**Not currently included:** makemeahanzi's `graphics.txt`/stroke-order SVGs
-(Arphic Public License) — deferred (stroke rendering not built; spec §9/M3).
 
 ## MIT notices
 

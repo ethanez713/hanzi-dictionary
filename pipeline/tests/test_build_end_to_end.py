@@ -28,6 +28,10 @@ FILES = {
     },
     "makemeahanzi": {
         "dictionary.txt": json.dumps({"character": "明", "decomposition": "⿰日月"}, ensure_ascii=False) + "\n",
+        "graphics.txt": "".join(
+            json.dumps({"character": c, "strokes": ["M 0 0 L 5 9 Z"], "medians": []}, ensure_ascii=False) + "\n"
+            for c in "明鿿"
+        ),
     },
     "cjkvi-ids": {
         "ids.txt": (
@@ -100,6 +104,7 @@ class BuildEndToEndTest(unittest.TestCase):
         self.assertEqual([("U+8AAA", "U+8BF4")], self.rows("core.db", "SELECT from_glyph, to_glyph FROM variant_edge"))
         self.assertEqual([("makemeahanzi",)], self.rows("core.db", "SELECT DISTINCT source_id FROM decomposition"))
         self.assertEqual([("cjkvi-ids",)], self.rows("ids.db", "SELECT DISTINCT source_id FROM decomposition"))
+        self.assertEqual([("U+660E", 0)], self.rows("core.db", "SELECT glyph_id, meaning_strokes FROM glyph_outline"))
         for db in ("core.db", "ids.db"):
             self.assertEqual([(package.SCHEMA_USER_VERSION,)], self.rows(db, "PRAGMA user_version"))
         self.assertTrue(package.JSONL_DUMP.exists())

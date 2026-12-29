@@ -76,6 +76,7 @@ glyph(id PK, char, scripts, stroke_count, freq_rank, hsk, definition, cedict_def
 reading(glyph_id, system, value, sense_hint, freq, source_id)
   -- system: pinyin|jyutping|mc_baxter|oc_bs|oc_zz|jp_on…
 decomposition(glyph_id, ids TEXT, region, source_id)
+glyph_outline(glyph_id, strokes, meaning_strokes)
 component_use(glyph_id, component_id, position, function, match_class, confidence, resolution)
 claim(subject_id, predicate, value JSON, source_id, source_ref, confidence, retrieved_at)
 variant_edge(from_glyph, to_glyph, relation, mapping_type, sense_condition, source_id)
