@@ -6,6 +6,8 @@ import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.Animatable
@@ -48,7 +50,6 @@ import com.hanzidictionary.core.otherScript
 /** The back of a card: everything worth teaching once the answer is out. */
 internal data class CardBack(
     val pinyin: String?,
-    val gloss: String?,
     val senses: List<String>,
     val components: List<CharacterPart>,
     val wordsLabel: String,
@@ -61,8 +62,6 @@ internal data class CardBack(
     val otherIsTraditional: Boolean = true,
 )
 
-private fun headOfSenses(senses: List<String>) = senses.take(2).joinToString("; ").ifEmpty { null }
-
 /** One line in the card's word list. */
 internal data class BackWord(val text: String, val pinyin: String?, val gloss: String?)
 
@@ -71,7 +70,6 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
         repository.wordPage(item.itemId)?.let { w ->
             CardBack(
                 pinyin = w.pinyin,
-                gloss = headOfSenses(w.senses),
                 senses = w.senses,
                 components = emptyList(),
                 wordsLabel = "Made of",
@@ -89,8 +87,7 @@ internal suspend fun loadBack(repository: HanziRepository, item: StudyItem): Car
                     .distinctBy { it.value }
                     .joinToString("  ") { it.value }
                     .ifBlank { null },
-                gloss = headOfSenses(c.modernSenses) ?: c.definition,
-                senses = c.modernSenses,
+                senses = c.modernSenses.ifEmpty { listOfNotNull(c.definition) },
                 components = c.breakdown.mapNotNull { b ->
                     b.displayChar?.let { ch ->
                         CharacterPart(
@@ -143,10 +140,15 @@ fun FlipLeaf(
     modifier: Modifier = Modifier,
     note: String? = null,
     answer: @Composable () -> Unit,
-    below: @Composable () -> Unit = {},
+    below: @Composable (settled: Boolean) -> Unit = {},
 ) = key(cardKey) {
     val flip = remember { Animatable(if (revealed) 1f else 0f) }
-    LaunchedEffect(revealed) { flip.animateTo(if (revealed) 1f else 0f, tween(FLIP_MS)) }
+    // Composing a long list mid-turn drops frames, so [below] holds it back until the card lands.
+    var settled by remember { mutableStateOf(revealed) }
+    LaunchedEffect(revealed) {
+        flip.animateTo(if (revealed) 1f else 0f, tween(FLIP_MS))
+        settled = revealed
+    }
     val quiet = remember { MutableInteractionSource() }
     val showingBack by remember { derivedStateOf { flip.value >= 0.5f } }
     // The back face is drawn from a quarter turn the other way, so it never appears mirrored.
@@ -172,7 +174,7 @@ fun FlipLeaf(
                             CardText(text, size, parts = true)
                             Box(Modifier.weight(1f)) { answer() }
                         }
-                        below()
+                        below(settled)
                     }
                 } else {
                     val size = if (single) min(FRONT_GLYPH, min(maxWidth, maxHeight) * 0.92f) else min(min(maxWidth * 0.94f / text.length, maxHeight * 0.8f), 150.dp)
@@ -244,12 +246,13 @@ internal fun PracticeCard(
             AnswerHead(
                 text = back?.speakText ?: summary?.text.orEmpty(),
                 pinyin = back?.pinyin ?: summary?.pinyin,
-                gloss = back?.gloss ?: summary?.gloss ?: "No English gloss",
+                gloss = null,
                 tts = tts,
+                note = missingSensesNote(back),
             ) { back?.let { ScriptFormsLine(it.otherIsTraditional, it.otherForms) } }
         },
     ) {
-        if (back != null) CardBands(back, tts)
+        if (back != null) CardBands(back, tts, settled = it)
     }
 }
 
@@ -281,17 +284,20 @@ internal fun CheckCard(
         tapLabel = if (revealed) "Hide the answer" else "Show the answer",
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         note = note,
-        answer = { AnswerHead(summary.text, summary.pinyin, back?.gloss ?: summary.gloss, tts) },
-        below = { back?.let { CardBands(it, tts) } },
+        answer = { AnswerHead(summary.text, summary.pinyin, gloss = null, tts, note = missingSensesNote(back)) },
+        below = { settled -> back?.let { CardBands(it, tts, settled) } },
     )
 }
 
+private fun missingSensesNote(back: CardBack?) = if (back?.senses?.isEmpty() == true) "No English gloss" else null
+
 @Composable
-private fun CardBands(back: CardBack, tts: MandarinTts) {
+private fun CardBands(back: CardBack, tts: MandarinTts, settled: Boolean) {
     if (back.components.isNotEmpty()) {
         PartTiles(back.components.take(SHOWN_PARTS), Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp))
     }
-    key(back.speakText) { Senses(back.senses) }
+    key(back.speakText) { Senses(back.senses, listSingle = true) }
+    if (!settled) return
     if (back.words.isNotEmpty()) {
         BandTitle(back.wordsLabel, inset = 12.dp)
         for (word in back.words) WordRow(word.text, word.pinyin, word.gloss)

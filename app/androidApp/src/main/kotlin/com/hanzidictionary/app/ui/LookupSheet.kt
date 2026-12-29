@@ -378,13 +378,13 @@ private fun formationOf(p: CharacterPage): String? =
         ?.ifEmpty { null }
 
 @Composable
-internal fun Senses(senses: List<String>) {
-    if (senses.size < 2) return
+internal fun Senses(senses: List<String>, listSingle: Boolean = false) {
+    if (senses.size < if (listSingle) 1 else 2) return
     var all by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
         for ((i, sense) in (if (all) senses else senses.take(SENSES_SHOWN)).withIndex()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${i + 1}", Modifier.widthIn(min = 14.dp), style = Type.sans(12, 20, FontWeight.SemiBold), color = Ink.colors.muted)
+                if (senses.size > 1) Text("${i + 1}", Modifier.widthIn(min = 14.dp), style = Type.sans(12, 20, FontWeight.SemiBold), color = Ink.colors.muted)
                 Text(withCjk(sense), style = Type.sans(14, 20))
             }
         }
