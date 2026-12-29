@@ -46,7 +46,7 @@ class WidgetStateTest {
         assertFalse(next.revealed, "the next card must come up face-down")
         assertEquals("b", next.card?.item?.itemId, "must advance off the just-graded card")
         val view = widgetView(next)
-        assertEquals("Tap to reveal", view.detail)
+        assertEquals("", view.detail)
         assertFalse(view.detail.contains("A:a"), "the previous word's definition must be gone")
     }
 
@@ -105,7 +105,7 @@ class WidgetStateTest {
     fun widgetViewRendersEveryState() {
         val faceDown = widgetView(WidgetState(card("a"), revealed = false))
         assertEquals("F:a", faceDown.glyph)
-        assertEquals("Tap to reveal", faceDown.detail)
+        assertEquals("", faceDown.detail)
         assertFalse(faceDown.cardTapOpensApp, "a face-down card flips on tap")
 
         val flipped = widgetView(WidgetState(card("a"), revealed = true))

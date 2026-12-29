@@ -10,7 +10,7 @@ import kotlin.random.Random
  *
  * The rule that fixes the reported bug lives in [nextWidgetState] and [widgetView]: any time
  * the card changes — a grade, or a redraw that lands on a different card — the next card
- * comes up **face-down**, and a face-down card draws "Tap to reveal", never the previous
+ * comes up **face-down**, and a face-down card draws its character alone, never the previous
  * word's definition. (The old one-card-late "echo" of the last answer is gone: once the card
  * can flip in place, echoing the previous answer just read as a stale definition.)
  */
@@ -25,7 +25,7 @@ data class WidgetState(val card: WidgetCardInfo?, val revealed: Boolean = false)
 data class WidgetView(
     /** The big glyph line. */
     val glyph: String,
-    /** The line under it: the answer when flipped, otherwise a prompt. */
+    /** The line under it: the answer when flipped, a prompt on an empty deck, blank face-down. */
     val detail: String,
     /** true → a middle tap opens the app; false → it flips the card in place. */
     val cardTapOpensApp: Boolean,
@@ -122,10 +122,10 @@ fun nextWidgetState(
     }
 }
 
-/** Derives the drawn lines from [state]. A face-down card shows "Tap to reveal" — never a
- * leftover definition from the card before it. */
+/** Derives the drawn lines from [state]. A face-down card has no detail — never a leftover
+ * definition from the card before it. */
 fun widgetView(state: WidgetState): WidgetView = when {
     state.card == null -> WidgetView(WIDGET_EMPTY_GLYPH, "Tap to open", cardTapOpensApp = true)
     state.revealed -> WidgetView(state.card.front, state.card.answer, cardTapOpensApp = true)
-    else -> WidgetView(state.card.front, "Tap to reveal", cardTapOpensApp = false)
+    else -> WidgetView(state.card.front, "", cardTapOpensApp = false)
 }

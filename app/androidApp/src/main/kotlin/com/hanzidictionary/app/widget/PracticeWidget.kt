@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -203,7 +204,10 @@ class PracticeWidgetProvider : AppWidgetProvider() {
         private fun render(context: Context, widgetId: Int, state: WidgetState) {
             val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: 70
+            // A launcher's portrait height is its "max" option, its landscape height the "min".
+            val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            val heightOption = if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            val height = options.getInt(heightOption).takeIf { it > 0 } ?: 70
             val view = widgetView(state)
             val views = drawn(context, width, height, view, state)
 
@@ -224,18 +228,25 @@ class PracticeWidgetProvider : AppWidgetProvider() {
             val art = CardArt(context)
             val inner = width - MARKS_DP
             val perChar = if (state.revealed) 22f else 34f
-            val glyphWidth = if (view.glyph.length == 1) GLYPH_DP else min(view.glyph.length * perChar, inner * 0.55f)
+            val faceDown = view.detail.isEmpty()
+            val glyphHeight = if (faceDown) (height - GLYPH_INSET_DP).coerceIn(GLYPH_DP, FACE_DOWN_GLYPH_DP) else GLYPH_DP
+            val glyphWidth = when {
+                view.glyph.length == 1 -> glyphHeight
+                faceDown -> min(view.glyph.length * glyphHeight, inner.toFloat())
+                else -> min(view.glyph.length * perChar, inner * 0.55f)
+            }
             // Revealed, the answer is what is being read: a character that squeezes it gives way.
             val answerOnly = state.revealed && inner - glyphWidth - GAP_DP < (if (view.glyph.length == 1) CHARACTER_ANSWER_DP else WORD_ANSWER_DP)
             val beside = if (answerOnly) inner else (inner - glyphWidth - GAP_DP).coerceAtLeast(40f)
 
             views.setViewVisibility(R.id.widget_character, if (answerOnly) View.GONE else View.VISIBLE)
-            views.setArt(context, R.id.widget_glyph, art.glyph(view.glyph, glyphWidth, GLYPH_DP), R.color.nudge_ink, view.glyph)
+            views.setArt(context, R.id.widget_glyph, art.glyph(view.glyph, glyphWidth, glyphHeight), R.color.nudge_ink, view.glyph)
             // Red marks the meaning part, which is part of the answer.
             val meaning = if (state.revealed) art.meaningOver(view.glyph, glyphWidth, GLYPH_DP) else null
             views.setViewVisibility(R.id.widget_glyph_meaning, if (meaning != null) View.VISIBLE else View.GONE)
             if (meaning != null) views.setArt(context, R.id.widget_glyph_meaning, meaning, R.color.nudge_meaning)
 
+            views.setViewVisibility(R.id.widget_text, if (faceDown) View.GONE else View.VISIBLE)
             val (pinyin, gloss) = if (state.revealed && ANSWER_SEPARATOR in view.detail) {
                 view.detail.substringBefore(ANSWER_SEPARATOR) to view.detail.substringAfter(ANSWER_SEPARATOR)
             } else {
@@ -251,6 +262,8 @@ class PracticeWidgetProvider : AppWidgetProvider() {
         }
 
         private const val GLYPH_DP = 54f
+        private const val FACE_DOWN_GLYPH_DP = 88f
+        private const val GLYPH_INSET_DP = 8f
 
         /** The two marks, their gap and the widget's own padding. */
         private const val MARKS_DP = 106f
