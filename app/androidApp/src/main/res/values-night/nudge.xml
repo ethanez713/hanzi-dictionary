@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- DarkInk from ui/Theme.kt; see values/nudge.xml. -->
-    <color name="nudge_card">#2C221A</color>
-    <color name="nudge_border">#3B2F23</color>
-    <color name="nudge_ink">#F0E3CA</color>
-    <color name="nudge_text_muted">#BCA98C</color>
+    <color name="nudge_card">#211F1D</color>
+    <color name="nudge_border">#302D2A</color>
+    <color name="nudge_ink">#EEE8DC</color>
+    <color name="nudge_text_muted">#B3ABA0</color>
     <color name="nudge_pinyin">#D9B27C</color>
     <color name="nudge_meaning">#EC7A5C</color>
-    <color name="nudge_meaning_bg">#472E23</color>
-    <color name="nudge_ok">#AFBC72</color>
-    <color name="nudge_ok_bg">#403927</color>
-    <color name="nudge_control">#41372D</color>
+    <color name="nudge_meaning_bg">#3D2C26</color>
+    <color name="nudge_ok">#85C97E</color>
+    <color name="nudge_ok_bg">#30382B</color>
+    <color name="nudge_control">#383532</color>
     <color name="nudge_accent">#E8795A</color>
 </resources>

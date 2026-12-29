@@ -10,8 +10,8 @@
     <color name="nudge_pinyin">#7A4A17</color>
     <color name="nudge_meaning">#A62C1B</color>
     <color name="nudge_meaning_bg">#F0DDC7</color>
-    <color name="nudge_ok">#4C5A21</color>
-    <color name="nudge_ok_bg">#E1DAC0</color>
+    <color name="nudge_ok">#245F26</color>
+    <color name="nudge_ok_bg">#DCDBC1</color>
     <color name="nudge_control">#E2D6BE</color>
     <color name="nudge_accent">#A62C1B</color>
 </resources>
