@@ -144,7 +144,6 @@ internal object NudgeNotifier {
     private fun collapsed(context: Context, art: CardArt, item: StudyItem, front: String): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_card_small)
         views.setArt(context, R.id.nudge_glyph, art.glyph(front, contentWidthDp(context) / 3f - 12f, 40f), R.color.nudge_ink, front)
-        bindGrades(context, views, art, contentWidthDp(context) / 3f)
         bindTaps(context, views, item)
         return views
     }
@@ -178,16 +177,10 @@ internal object NudgeNotifier {
                 if (previous.knew) R.color.nudge_ok else R.color.nudge_meaning, said,
             )
         }
-        bindGrades(context, views, art, width / 3f)
         views.setArt(context, R.id.zone_reveal_label, art.line("Reveal", Face.SANS_BOLD, 14f, width / 3f), R.color.nudge_ink)
         views.setOnClickPendingIntent(R.id.zone_reveal, openIntent(context, item))
         bindTaps(context, views, item)
         return views
-    }
-
-    private fun bindGrades(context: Context, views: RemoteViews, art: CardArt, maxWidthDp: Float) {
-        views.setArt(context, R.id.zone_miss_label, art.line("Again", Face.SANS_BOLD, 14f, maxWidthDp), R.color.nudge_meaning)
-        views.setArt(context, R.id.zone_knew_label, art.line("Knew", Face.SANS_BOLD, 14f, maxWidthDp), R.color.nudge_ok)
     }
 
     /**
